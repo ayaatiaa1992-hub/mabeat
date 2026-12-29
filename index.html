@@ -37,6 +37,9 @@ small{color:var(--mute);display:block}
 .inv{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 72px 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px}
 .inv input{padding:6px}
 .neg{color:var(--bad)}
+.sum .ret{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:10px}
+.sum div.ret:last-child{font-size:15px;color:inherit}
+.ret select{grid-column:1/-1;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 [hidden]{display:none!important}
 .bill #out,.bill h1,.bill nav{display:none}
 .bill .sum div{gap:10px}
@@ -82,7 +85,7 @@ const saveCfg=()=>save('app/config',cfg);
 const unit=(c,i)=>(c.pr&&c.pr[i])||cfg.products[i];
 function total(c){
   const gross=cfg.products.reduce((s,p,i)=>s+num(c.q[i])*unit(c,i).p,0);
-  return gross-num(c.disc)-num(c.buckets)*(c.bk??cfg.bucket);
+  return gross-num(c.disc)-num(c.buckets)*(c.bk??cfg.bucket)-num(c.ret);
 }
 function freeze(c,old){
   const pr={};
@@ -95,59 +98,65 @@ function freeze(c,old){
   });
   return{...c,pr,bk:old?.bk??cfg.bucket,w:old?.w??cfg.waste};
 }
-const due=c=>Math.round((total(c)-num(c.paid))*100)/100;
+const due=c=>Math.round((total(c)+num(c.opening)-num(c.paid))*100)/100;
 function stats(list){
   const sales=list.reduce((s,c)=>s+total(c),0);
-  const cost=list.reduce((s,c)=>s+cfg.products.reduce((t,p,i)=>t+num(c.q[i])*unit(c,i).c,0),0);
+  const cost=list.reduce((s,c)=>s+costOf(c),0),ret=list.reduce((s,c)=>s+num(c.ret),0);
   const waste=list.reduce((s,c)=>s+total(c)*(c.w??cfg.waste)/100,0);
   const paid=list.reduce((s,c)=>s+num(c.paid),0),credit=list.reduce((s,c)=>s+due(c),0);
-  return{paid,credit,sales,waste,cost,profit:sales-waste-cost,buckets:list.reduce((s,c)=>s+num(c.buckets),0)};
+  return{paid,credit,sales,ret,waste,cost,profit:sales-waste-cost,buckets:list.reduce((s,c)=>s+num(c.buckets),0)};
 }
-const box=(t,s,out)=>`<div class="sum"><b>${esc(t)}</b><div><span>إجمالي المبيعات</span><span>${money(s.sales)}</span></div><div><span>المدفوع</span><span>${money(s.paid)}</span></div><div><span>المتبقي آجل</span><span>${money(s.credit)}</span></div><div><span>الإهلاك</span><span>${money(s.waste)}</span></div><div><span>تكلفة البضاعة</span><span>${money(s.cost)}</span></div><div><span>الجرادل الفارغة</span><span>${s.buckets}</span></div><div><span>ربح البضاعة</span><span>${money(s.profit)}</span></div><div><span>المصاريف والسيارة</span><span>${money(out)}</span></div><div><span>صافي الربح</span><span>${money(s.profit-out)}</span></div></div>`;
+const box=(t,s,out)=>`<div class="sum"><b>${esc(t)}</b><div><span>إجمالي المبيعات</span><span>${money(s.sales)}</span></div><div><span>المرتجعات (مخصومة)</span><span>${money(s.ret)}</span></div><div><span>المدفوع</span><span>${money(s.paid)}</span></div><div><span>المتبقي آجل</span><span>${money(s.credit)}</span></div><div><span>الإهلاك</span><span>${money(s.waste)}</span></div><div><span>تكلفة البضاعة</span><span>${money(s.cost)}</span></div><div><span>الجرادل الفارغة</span><span>${s.buckets}</span></div><div><span>ربح البضاعة</span><span>${money(s.profit)}</span></div><div><span>المصاريف والسيارة</span><span>${money(out)}</span></div><div><span>صافي الربح</span><span>${money(s.profit-out)}</span></div></div>`;
 const of=r=>Object.entries(cust).filter(([,c])=>c.route===r).sort((a,b)=>a[0]<b[0]?-1:1);
 const field=(id,label,val,mode='text')=>`<label>${label}<input id="${id}" inputmode="${mode}" value="${esc(val)}"></label>`;
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 let stock={},day=today();
 function count(i){
-  let open=0,sold=0;const got=num(stock[day]&&stock[day].q[i]);
+  let open=0,sold=0,back=0;const got=num(stock[day]&&stock[day].q[i]);
   Object.entries(stock).forEach(([d,r])=>{if(d<day)open+=num(r.q[i])});
+  Object.values(cust).forEach(c=>Object.entries(c.days||{}).forEach(([d])=>retsOf(c,d).forEach(l=>{if(String(l.i)!==String(i))return;if(d<day)open+=num(l.n);else if(d===day)back+=num(l.n)})));
   Object.values(cust).forEach(c=>Object.entries(c.log||{}).forEach(([d,q])=>{if(d<day)open-=num(q[i]);else if(d===day)sold+=num(q[i])}));
-  return{open,got,sold,left:open+got-sold};
+  return{open,got,sold,back,left:open+got-sold+back};
 }
 function stockView(){
   $('view').innerHTML=`<label>تاريخ الجرد<input id="day" type="date" value="${day}"></label>
   <div class="inv"><small>الصنف</small><small>أول اليوم</small><small>استلام المصنع</small><small>مبيعات</small><small>المتبقي</small></div>`+
-  cfg.products.map((p,i)=>{const x=count(i);return`<div class="inv"><span>${esc(p.n)}</span><span>${money(x.open)}</span><input data-rc="${i}" aria-label="استلام ${esc(p.n)}" inputmode="decimal" placeholder="0" value="${esc(x.got||'')}" ${closing[day+'_stock']?'disabled':''}><span>${money(x.sold)}</span><b id="left${i}" class="${x.left<0?'neg':''}">${money(x.left)}</b></div>`}).join('')+(closing[day+'_stock']?'<p><b>جرد هذا اليوم مغلق</b></p>':'')+closeBtn(day+'_stock','جرد اليوم');
+  cfg.products.map((p,i)=>{const x=count(i);return`<div class="inv"><span>${esc(p.n)}${x.back?`<small>مرتجع ${money(x.back)}</small>`:''}</span><span>${money(x.open)}</span><input data-rc="${i}" aria-label="استلام ${esc(p.n)}" inputmode="decimal" placeholder="0" value="${esc(x.got||'')}" ${closing[day+'_stock']?'disabled':''}><span>${money(x.sold)}</span><b id="left${i}" class="${x.left<0?'neg':''}">${money(x.left)}</b></div>`}).join('')+(closing[day+'_stock']?'<p><b>جرد هذا اليوم مغلق</b></p>':'')+closeBtn(day+'_stock','جرد اليوم');
 }
 let closing={},askClose='';
 const shut=(d,r)=>!!(closing[d+'_'+r]||closing[d+'_stock']);
-const costOf=c=>cfg.products.reduce((s,p,i)=>s+num(c.q[i])*unit(c,i).c,0);
-const DAY=['paid','disc','buckets'];
+const costOf=c=>cfg.products.reduce((s,p,i)=>s+num(c.q[i])*unit(c,i).c,0)-num(c.retc);
+const DAY=['paid','disc','buckets','ret','retc'];
+const retsOf=(c,d)=>(c&&c.days&&c.days[d]&&c.days[d].rets)||[];
+const sumRets=(a,k)=>a.reduce((s,x)=>s+num(x.n)*num(x[k]),0);
 function openCust(id,fresh){
   const t=day,o=cust[id],data=structuredClone(o||fresh),d=(o&&o.days&&o.days[t])||{};
-  data.q={...((o&&o.log&&o.log[t])||{})};DAY.forEach(k=>data[k]=d[k]||'');
+  data.q={...((o&&o.log&&o.log[t])||{})};data.rets=structuredClone(retsOf(o,t));DAY.forEach(k=>data[k]=d[k]||'');
   edit={id,data,t};askDel=false;
 }
 function build(){
   const old=cust[edit.id],c=edit.data,t=edit.t,was=(old&&old.log&&old.log[t])||{},d=(old&&old.days&&old.days[t])||{};
   const q={...(old&&old.q)},sold={};
   cfg.products.forEach((p,i)=>{const n=num(c.q[i]),v=num(q[i])-num(was[i])+n;if(v)q[i]=v;else delete q[i];if(n)sold[i]=n});
-  const full={...c,q};DAY.forEach(k=>full[k]=num(old&&old[k])-num(d[k])+num(c[k]));
+  const rets=(c.rets||[]).filter(x=>num(x.n));
+  const full={...c,q,ret:sumRets(rets,'p'),retc:sumRets(rets,'c')};DAY.forEach(k=>full[k]=num(old&&old[k])-num(d[k])+num(k==='ret'?sumRets(rets,'p'):k==='retc'?sumRets(rets,'c'):c[k]));
+  delete full.rets;
   const rec=freeze(full,old);
   const v=num(d.v)+total(rec)-(old?total(old):0),cost=num(d.cost)+costOf(rec)-(old?costOf(old):0);
   rec.log={...(old&&old.log),[t]:sold};
-  rec.days={...(old&&old.days),[t]:{pr:Object.fromEntries(Object.keys(sold).map(i=>[i,cfg.products[i].p])),v,cost,waste:v*rec.w/100,paid:num(c.paid),disc:num(c.disc),buckets:num(c.buckets)}};
+  rec.days={...(old&&old.days),[t]:{pr:Object.fromEntries(Object.keys(sold).map(i=>[i,cfg.products[i].p])),v,cost,waste:v*rec.w/100,paid:num(c.paid),disc:num(c.disc),buckets:num(c.buckets),rets,ret:sumRets(rets,'p'),retc:sumRets(rets,'c')}};
   return rec;
 }
 function daySum(r,d){
-  const x={v:0,paid:0,cost:0,waste:0,disc:0,buckets:0},items={},who=[];
+  const x={v:0,paid:0,cost:0,waste:0,disc:0,buckets:0,ret:0},items={},rets={},who=[];
   of(r).forEach(([,c])=>{
     const y=c.days&&c.days[d],q=(c.log&&c.log[d])||{};
     if(y){for(const k in x)x[k]+=num(y[k]);if(num(y.v)||num(y.paid))who.push({n:c.name,v:num(y.v),p:num(y.paid)})}
     for(const i in q)items[i]=num(items[i])+num(q[i]);
+    retsOf(c,d).forEach(l=>{const z=rets[l.i]||(rets[l.i]={n:0,v:0});z.n+=num(l.n);z.v+=num(l.n)*num(l.p)});
   });
-  return{...x,items,who};
+  return{...x,items,rets,who};
 }
 const EXP=[['car','السيارة'],['misc','المصروفات'],['other','مصاريف أخرى'],['supply','توريد كاش']];
 const exOf=(d,r)=>closing[d+'_'+r+'_exp']||{};
@@ -155,7 +164,7 @@ const spent=e=>num(e.car)+num(e.misc)+num(e.other);
 const exSum=(d,routes)=>{const o={car:0,misc:0,other:0,supply:0};routes.forEach(z=>{const e=exOf(d,z.id);for(const k in o)o[k]+=num(e[k])});return o};
 const spentAll=r=>Object.entries(closing).reduce((s,[k,e])=>{const m=k.match(/^[^_]+_(.+)_exp$/);return m&&(!r||m[1]===r)?s+spent(e):s},0);
 const rows=a=>a.map(([n,v])=>`<div><span>${n}</span><span>${money(v)}</span></div>`).join('');
-const dayBox=(t,x,e)=>`<div class="sum"><b>${esc(t)}</b>${[['مبيعات اليوم',x.v],['المحصل',x.paid],['آجل اليوم',x.v-x.paid],['الخصم',x.disc],['تكلفة البضاعة',x.cost],['الإهلاك',x.waste],['الجرادل الفارغة',x.buckets],['ربح البضاعة',x.v-x.cost-x.waste],...EXP.map(([k,n])=>[n,num(e[k])]),['صافي الربح',x.v-x.cost-x.waste-spent(e)]].map(r=>rows([r])).join('')}</div>`;
+const dayBox=(t,x,e)=>`<div class="sum"><b>${esc(t)}</b>${[['مبيعات اليوم',x.v],['المحصل',x.paid],['آجل اليوم',x.v-x.paid],['الخصم',x.disc],['المرتجعات',num(x.ret)],['تكلفة البضاعة',x.cost],['الإهلاك',x.waste],['الجرادل الفارغة',x.buckets],['ربح البضاعة',x.v-x.cost-x.waste],...EXP.map(([k,n])=>[n,num(e[k])]),['صافي الربح',x.v-x.cost-x.waste-spent(e)]].map(r=>rows([r])).join('')}</div>`;
 const closeBtn=(key,label)=>`<p><button class="${closing[key]?'bad':'go'}" data-close="${key}">${askClose===key?'اضغط للتأكيد':(closing[key]?'إعادة فتح ':'إغلاق ')+label}</button></p>`;
 let cashIn={};
 const gap=n=>`<span class="${n<0?'neg':''}">${Math.abs(n)<0.005?'مطابق':(n<0?'عجز ':'زيادة ')+money(Math.abs(n))}</span>`;
@@ -165,14 +174,14 @@ function expBox(key){
 }
 function totals(){
   const r=cfg.routes.find(x=>x.id===route),key=day+'_'+route;
-  const all={v:0,paid:0,cost:0,waste:0,disc:0,buckets:0};
-  cfg.routes.forEach(z=>{const y=closing[day+'_'+z.id]||daySum(z.id,day);for(const k in all)all[k]+=y[k]});
+  const all={v:0,paid:0,cost:0,waste:0,disc:0,buckets:0,ret:0};
+  cfg.routes.forEach(z=>{const y=closing[day+'_'+z.id]||daySum(z.id,day);for(const k in all)all[k]+=num(y[k])});
   return{mine:dayBox('يومية '+r.name,closing[key]||daySum(route,day),exOf(day,route)),all:dayBox('إجمالي كل الخطوط',all,exSum(day,cfg.routes))};
 }
 function cashBox(key,x){
   const shutDay=!!closing[key],val=shutDay?(x.cash??''):(cashIn[key]??'');
   const who=x.who.map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]);
-  const credit=who.reduce((s,[,v,p])=>s+Math.max(0,v-p),0),old=who.reduce((s,[,v,p])=>s+Math.max(0,p-v),0);
+  const credit=who.reduce((s,[,v,p])=>s+Math.max(0,v-p),0),old=who.reduce((s,[,v,p])=>s+Math.max(0,p-Math.max(0,v)),0);
   const e=closing[key+'_exp']||{},need=x.paid-spent(e)-num(e.supply);
   return`<label>الكاش اللي معاك<input id="cash" data-key="${key}" data-need="${need}" inputmode="decimal" value="${esc(val)}" ${shutDay?'disabled':''}></label>
   <div class="sum">${line('إجمالي آجل اليوم',money(credit))}${line('تحصيل من آجل قديم',money(old))}${line('المحصل',money(x.paid))}${line('مصاريف وسيارة',money(spent(e)))}${line('توريد كاش',money(num(e.supply)))}${line('الكاش المفروض',money(need))}<div><span>العجز / الزيادة</span><span id="gap">${val===''?'—':gap(num(val)-need)}</span></div></div>`;
@@ -186,6 +195,7 @@ function dailyView(){
   <div class="chips">${cfg.routes.map(z=>`<button data-route="${z.id}" class="${z.id===route?'on':''}">${esc(z.name)}</button>`).join('')}</div>
   ${closing[key]?'<p><b>اليوم مغلق لهذا الخط</b></p>':''}<div id="dbox">${T.mine}</div>
   <div class="sum"><b>الأصناف المباعة</b>${Object.entries(x.items).filter(([,n])=>n).map(([i,n])=>`<div><span>${esc(cfg.products[i].n)}</span><span>${money(n)}</span></div>`).join('')||'<p>لا توجد مبيعات</p>'}</div>
+  <div class="sum"><b>الأصناف المرتجعة</b>${Object.entries(x.rets||{}).map(([i,z])=>line(esc(cfg.products[i].n),money(z.n)+' · '+money(z.v))).join('')||'<p>لا توجد مرتجعات</p>'}</div>
   <div class="sum"><b>العملاء</b>${x.who.map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]).map(([n,v,p])=>`<div><span>${esc(n)}</span><span>${money(v)} · مدفوع ${money(p)}</span></div>`).join('')||'<p>لا يوجد</p>'}</div>
   ${expBox(key)}<div id="cbox">${cashBox(key,x)}</div>
   ${closeBtn(key,'يومية الخط')}<div id="abox">${T.all}</div><p><button data-tab="stock">جرد المخزن لهذا اليوم</button></p>`;
@@ -222,8 +232,9 @@ let inv=null;
 function invoiceView(){
   const c=cust[inv.id],d=inv.date,y=(c.days&&c.days[d])||null,q=(c.log&&c.log[d])||{};
   const rows=Object.entries(q).filter(([,n])=>n).map(([i,n])=>{const p=y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p;return`<div><span>${esc(cfg.products[i].n)} (${money(n)} × ${money(p)})</span><span>${money(n*p)}</span></div>`}).join('');
+  const back=retsOf(c,d),backRows=back.map(l=>line(`مرتجع: ${esc(cfg.products[l.i].n)} (${money(num(l.n))} × ${money(num(l.p))})`,money(-num(l.n)*num(l.p)))).join('');
   $('view').innerHTML=`<div class="sum"><b style="display:block;text-align:center;font-size:24px;font-weight:800;color:var(--brand);border-bottom:2px solid var(--brand);margin-bottom:8px">الريان فودز</b><small>التاريخ: ${d}</small><b>فاتورة ${esc(c.name)}</b><small>${esc([c.shop,c.area,c.phone].filter(Boolean).join(' · '))}</small>
-  ${y||rows?rows+line('الخصم',money(num(y&&y.disc)))+line('جرادل فارغة',money(num(y&&y.buckets)))+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips"><button data-act="back">رجوع</button>${y&&(rows||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
+  ${y||rows?rows+backRows+line('الخصم',money(num(y&&y.disc)))+line('جرادل فارغة',money(num(y&&y.buckets)))+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid)))+(num(c.opening)?line('أجل قديم مسجل',money(num(c.opening))):'')+line('إجمالي الآجل على العميل',money(due(c))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips"><button data-act="back">رجوع</button>${y&&(rows||back.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
 }
 let query='';
 const norm=s=>String(s??'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
@@ -295,8 +306,10 @@ function editor(){
   $('view').innerHTML=`<p><b>فاتورة العميل بتاريخ: ${edit.t}</b></p><div class="two">${field('name','اسم العميل',c.name)}${field('phone','رقم الهاتف',c.phone,'tel')}</div>
   ${old?'':`<label>خط السير<select id="croute" style="font:inherit;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${cfg.routes.map(r=>`<option value="${r.id}" ${r.id===c.route?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`}
   <div class="two">${field('shop','اسم المحل',c.shop)}${field('area','المنطقة بالتحديد',c.area)}</div>
+  ${field('opening','الأجل القديم (قبل استخدام البرنامج)',c.opening||'','decimal')}
   <div class="row"><small>الصنف</small><small>السعر</small><small>بيع اليوم</small></div>
   ${cfg.products.map((p,i)=>`<div class="row"><span>${esc(p.n)}</span><span>${money(p.p)}</span><input data-q="${i}" aria-label="كمية ${esc(p.n)}" inputmode="decimal" value="${esc(c.q[i]||'')}"></div>`).join('')}
+  <div class="sum"><b>المرتجعات</b>${(c.rets||[]).map((l,x)=>`<div class="ret"><select data-ri="${x}" aria-label="الصنف المرتجع">${cfg.products.map((p,i)=>`<option value="${i}" ${i==l.i?'selected':''}>${esc(p.n)}</option>`).join('')}</select><label>الكمية<input data-rn inputmode="decimal" value="${esc(l.n||'')}"></label><label>السعر<input data-rp inputmode="decimal" value="${esc(l.p)}"></label><button data-act="delRet" data-x="${x}">حذف</button></div>`).join('')}<p><button data-act="addRet">إضافة صنف مرتجع</button></p></div>
   <div class="two">${field('disc','خصم اليوم (مبلغ)',c.disc,'decimal')}${field('buckets','جرادل فارغة اليوم',c.buckets,'numeric')}</div>
   ${field('map','موقع العميل (الصق الإحداثيات أو رابط جوجل ماب)',c.map)}
   <p>${mapUrl(c.map)?`<a href="${esc(mapUrl(c.map))}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">فتح الموقع على جوجل ماب</a>`:''}</p>
@@ -310,7 +323,8 @@ function editor(){
 }
 function read(){
   const c=edit.data;
-  for(const k of ['name','phone','disc','buckets','note','paid','shop','area','map'])c[k]=$(k).value.trim();
+  for(const k of ['name','phone','disc','buckets','note','paid','shop','area','map','opening'])c[k]=$(k).value.trim();
+  c.rets=[...document.querySelectorAll('.ret')].map((e,x)=>{const q=s=>e.querySelector(s).value,i=+q('[data-ri]'),was=c.rets[x];return{i,n:num(q('[data-rn]')),p:num(q('[data-rp]')),c:was&&was.i==i?was.c:unit(cust[edit.id]||{},i).c}});
   if($('croute'))c.route=$('croute').value;
   document.querySelectorAll('[data-q]').forEach(e=>c.q[e.dataset.q]=num(e.value));
   return c;
@@ -355,28 +369,31 @@ document.addEventListener('click',async e=>{
     if(!y)return;
     if(shut(t,old.route)){$('msg').textContent='يومية هذا اليوم مغلقة. أعد فتحها أولًا.';return}
     if(!inv.ask){inv.ask=true;return render()}
-    edit={id,t,data:{...structuredClone(old),q:{},paid:y.paid||'',disc:'',buckets:''}};
+    edit={id,t,data:{...structuredClone(old),q:{},rets:[],paid:y.paid||'',disc:'',buckets:''}};
     const rec=build();edit=null;inv.ask=false;
-    rec.days[t]={pr:{},v:0,cost:0,waste:0,paid:num(y.paid),disc:0,buckets:0};
+    rec.days[t]={pr:{},v:0,cost:0,waste:0,paid:num(y.paid),disc:0,buckets:0,rets:[],ret:0,retc:0};
     cust[id]=rec;b.disabled=true;
     if(!await save('customers/'+id,rec)){cust[id]=old;b.disabled=false;return}
   }
   else if(d.act==='close')edit=null;
+  else if(d.act==='addRet'){const c=read(),u=unit(cust[edit.id]||{},0);c.rets.push({i:0,n:'',p:u.p,c:u.c})}
+  else if(d.act==='delRet'){read().rets.splice(+d.x,1)}
   else if(d.act==='saveInfo'){
     const c=read();if(!c.name){$('msg').textContent='اكتب اسم العميل أولًا';$('name').focus();return}
     const old=cust[edit.id],was=(old&&old.log&&old.log[edit.t])||{},day0=(old&&old.days&&old.days[edit.t])||{};
-    if(cfg.products.some((p,i)=>num(c.q[i])!==num(was[i]))||DAY.some(k=>num(c[k])!==num(day0[k]))){$('msg').textContent='فيه كميات أو مبالغ مكتوبة. اضغط تأكيد الفاتورة، أو امسحها ثم احفظ العميل.';scrollTo(0,0);return}
+    if(cfg.products.some((p,i)=>num(c.q[i])!==num(was[i]))||['paid','disc','buckets'].some(k=>num(c[k])!==num(day0[k]))||JSON.stringify(c.rets.filter(l=>l.n))!==JSON.stringify(day0.rets||[])){$('msg').textContent='فيه كميات أو مبالغ مكتوبة. اضغط تأكيد الفاتورة، أو امسحها ثم احفظ العميل.';scrollTo(0,0);return}
     const rec=old?{...old}:{route:c.route,q:{},log:{},days:{}};
     for(const k of ['name','phone','shop','area','map','note'])rec[k]=c[k];
+    rec.opening=num(c.opening);
     cust[edit.id]=rec;b.disabled=true;
     if(await save('customers/'+edit.id,rec))edit=null;else{old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
   }
   else if(d.act==='saveCust'){
     const c=read();if(!c.name){$('msg').textContent='اكتب اسم العميل أولًا';$('name').focus();return}
     const old=cust[edit.id],rec=build(),t=edit.t;
-    const sig=x=>JSON.stringify([cfg.products.map((p,i)=>num(x&&x.log&&x.log[t]&&x.log[t][i])),DAY.map(k=>num(x&&x.days&&x.days[t]&&x.days[t][k]))]);
+    const sig=x=>JSON.stringify([cfg.products.map((p,i)=>num(x&&x.log&&x.log[t]&&x.log[t][i])),DAY.map(k=>num(x&&x.days&&x.days[t]&&x.days[t][k])),retsOf(x,t)]);
     if(shut(t,c.route)&&sig(old)!==sig(rec)){$('msg').textContent='يومية اليوم مغلقة. أعد فتحها أولًا.';return}cust[edit.id]=structuredClone(rec);b.disabled=true;
-    if(await save('customers/'+edit.id,rec)){if(Object.keys(rec.log[t]).length){inv={id:edit.id,date:t};scrollTo(0,0)}edit=null}else{old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
+    if(await save('customers/'+edit.id,rec)){if(Object.keys(rec.log[t]).length||rec.days[t].rets.length){inv={id:edit.id,date:t};scrollTo(0,0)}edit=null}else{old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
   }else if(d.act==='del'){
     if(!askDel){read();askDel=true}
     else{const old=cust[edit.id];delete cust[edit.id];if(await save('customers/'+edit.id,null))edit=null;else cust[edit.id]=old}
@@ -385,7 +402,8 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{if(edit&&e.target.matches('input')){read();const rec=build();$('tot').textContent=money(rec.days[edit.t].v);$('all').textContent=money(total(rec));$('rem').textContent=money(due(rec))}});
 document.addEventListener('change',async e=>{
-  const t=e.target;if(edit)return;
+  const t=e.target;
+  if(edit){if(t.dataset.ri!==undefined){const u=unit(cust[edit.id]||{},+t.value);t.closest('.ret').querySelector('[data-rp]').value=u.p;read();render()}return}
   if(t.dataset.ex){
     const k=t.dataset.key,f=t.dataset.ex,id=k+'_exp',before=closing[id];
     if(closing[k])return render();
