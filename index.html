@@ -103,7 +103,7 @@ function stats(list){
   const paid=list.reduce((s,c)=>s+num(c.paid),0),credit=list.reduce((s,c)=>s+due(c),0);
   return{paid,credit,sales,waste,cost,profit:sales-waste-cost,buckets:list.reduce((s,c)=>s+num(c.buckets),0)};
 }
-const box=(t,s)=>`<div class="sum"><b>${esc(t)}</b><div><span>إجمالي المبيعات</span><span>${money(s.sales)}</span></div><div><span>المدفوع</span><span>${money(s.paid)}</span></div><div><span>المتبقي آجل</span><span>${money(s.credit)}</span></div><div><span>الإهلاك</span><span>${money(s.waste)}</span></div><div><span>تكلفة البضاعة</span><span>${money(s.cost)}</span></div><div><span>الجرادل الفارغة</span><span>${s.buckets}</span></div><div><span>الربح</span><span>${money(s.profit)}</span></div></div>`;
+const box=(t,s,out)=>`<div class="sum"><b>${esc(t)}</b><div><span>إجمالي المبيعات</span><span>${money(s.sales)}</span></div><div><span>المدفوع</span><span>${money(s.paid)}</span></div><div><span>المتبقي آجل</span><span>${money(s.credit)}</span></div><div><span>الإهلاك</span><span>${money(s.waste)}</span></div><div><span>تكلفة البضاعة</span><span>${money(s.cost)}</span></div><div><span>الجرادل الفارغة</span><span>${s.buckets}</span></div><div><span>ربح البضاعة</span><span>${money(s.profit)}</span></div><div><span>المصاريف والسيارة</span><span>${money(out)}</span></div><div><span>صافي الربح</span><span>${money(s.profit-out)}</span></div></div>`;
 const of=r=>Object.entries(cust).filter(([,c])=>c.route===r).sort((a,b)=>a[0]<b[0]?-1:1);
 const field=(id,label,val,mode='text')=>`<label>${label}<input id="${id}" inputmode="${mode}" value="${esc(val)}"></label>`;
 
@@ -149,30 +149,46 @@ function daySum(r,d){
   });
   return{...x,items,who};
 }
-const dayBox=(t,x)=>`<div class="sum"><b>${esc(t)}</b>${[['مبيعات اليوم',x.v],['المحصل',x.paid],['آجل اليوم',x.v-x.paid],['الخصم',x.disc],['تكلفة البضاعة',x.cost],['الإهلاك',x.waste],['الجرادل الفارغة',x.buckets],['ربح اليوم',x.v-x.cost-x.waste]].map(([n,v])=>`<div><span>${n}</span><span>${money(v)}</span></div>`).join('')}</div>`;
+const EXP=[['car','السيارة'],['misc','المصروفات'],['other','مصاريف أخرى'],['supply','توريد كاش']];
+const exOf=(d,r)=>closing[d+'_'+r+'_exp']||{};
+const spent=e=>num(e.car)+num(e.misc)+num(e.other);
+const exSum=(d,routes)=>{const o={car:0,misc:0,other:0,supply:0};routes.forEach(z=>{const e=exOf(d,z.id);for(const k in o)o[k]+=num(e[k])});return o};
+const spentAll=r=>Object.entries(closing).reduce((s,[k,e])=>{const m=k.match(/^[^_]+_(.+)_exp$/);return m&&(!r||m[1]===r)?s+spent(e):s},0);
+const rows=a=>a.map(([n,v])=>`<div><span>${n}</span><span>${money(v)}</span></div>`).join('');
+const dayBox=(t,x,e)=>`<div class="sum"><b>${esc(t)}</b>${[['مبيعات اليوم',x.v],['المحصل',x.paid],['آجل اليوم',x.v-x.paid],['الخصم',x.disc],['تكلفة البضاعة',x.cost],['الإهلاك',x.waste],['الجرادل الفارغة',x.buckets],['ربح البضاعة',x.v-x.cost-x.waste],...EXP.map(([k,n])=>[n,num(e[k])]),['صافي الربح',x.v-x.cost-x.waste-spent(e)]].map(r=>rows([r])).join('')}</div>`;
 const closeBtn=(key,label)=>`<p><button class="${closing[key]?'bad':'go'}" data-close="${key}">${askClose===key?'اضغط للتأكيد':(closing[key]?'إعادة فتح ':'إغلاق ')+label}</button></p>`;
 let cashIn={};
 const gap=n=>`<span class="${n<0?'neg':''}">${Math.abs(n)<0.005?'مطابق':(n<0?'عجز ':'زيادة ')+money(Math.abs(n))}</span>`;
+function expBox(key){
+  const e=closing[key+'_exp']||{},off=closing[key]?'disabled':'';
+  return`<div class="sum"><b>المصاريف والتوريد</b>${EXP.map(([k,n])=>`<label>${n}<input data-ex="${k}" data-key="${key}" inputmode="decimal" placeholder="0" value="${esc(e[k]||'')}" ${off}></label>`).join('')}<label>بيان المصاريف<input data-ex="note" data-key="${key}" value="${esc(e.note||'')}" ${off}></label></div>`;
+}
+function totals(){
+  const r=cfg.routes.find(x=>x.id===route),key=day+'_'+route;
+  const all={v:0,paid:0,cost:0,waste:0,disc:0,buckets:0};
+  cfg.routes.forEach(z=>{const y=closing[day+'_'+z.id]||daySum(z.id,day);for(const k in all)all[k]+=y[k]});
+  return{mine:dayBox('يومية '+r.name,closing[key]||daySum(route,day),exOf(day,route)),all:dayBox('إجمالي كل الخطوط',all,exSum(day,cfg.routes))};
+}
 function cashBox(key,x){
   const shutDay=!!closing[key],val=shutDay?(x.cash??''):(cashIn[key]??'');
   const who=x.who.map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]);
   const credit=who.reduce((s,[,v,p])=>s+Math.max(0,v-p),0),old=who.reduce((s,[,v,p])=>s+Math.max(0,p-v),0);
-  return`<label>الكاش اللي معاك<input id="cash" data-key="${key}" data-need="${x.paid}" inputmode="decimal" value="${esc(val)}" ${shutDay?'disabled':''}></label>
-  <div class="sum">${line('إجمالي آجل اليوم',money(credit))}${line('تحصيل من آجل قديم',money(old))}${line('الكاش المفروض',money(x.paid))}<div><span>العجز / الزيادة</span><span id="gap">${val===''?'—':gap(num(val)-x.paid)}</span></div></div>`;
+  const e=closing[key+'_exp']||{},need=x.paid-spent(e)-num(e.supply);
+  return`<label>الكاش اللي معاك<input id="cash" data-key="${key}" data-need="${need}" inputmode="decimal" value="${esc(val)}" ${shutDay?'disabled':''}></label>
+  <div class="sum">${line('إجمالي آجل اليوم',money(credit))}${line('تحصيل من آجل قديم',money(old))}${line('المحصل',money(x.paid))}${line('مصاريف وسيارة',money(spent(e)))}${line('توريد كاش',money(num(e.supply)))}${line('الكاش المفروض',money(need))}<div><span>العجز / الزيادة</span><span id="gap">${val===''?'—':gap(num(val)-need)}</span></div></div>`;
 }
 document.addEventListener('input',e=>{const t=e.target;if(t.id!=='cash')return;cashIn[t.dataset.key]=t.value;$('gap').innerHTML=t.value===''?'—':gap(num(t.value)-num(t.dataset.need))});
 function dailyView(){
   const r=cfg.routes.find(x=>x.id===route)||cfg.routes[0];route=r.id;
   const key=day+'_'+route,x=closing[key]||daySum(route,day);
-  const all={v:0,paid:0,cost:0,waste:0,disc:0,buckets:0};
-  cfg.routes.forEach(z=>{const y=closing[day+'_'+z.id]||daySum(z.id,day);for(const k in all)all[k]+=y[k]});
+  const T=totals();
   $('view').innerHTML=`<label>التاريخ<input id="day" type="date" value="${day}"></label>
   <div class="chips">${cfg.routes.map(z=>`<button data-route="${z.id}" class="${z.id===route?'on':''}">${esc(z.name)}</button>`).join('')}</div>
-  ${closing[key]?'<p><b>اليوم مغلق لهذا الخط</b></p>':''}${dayBox('يومية '+r.name,x)}
+  ${closing[key]?'<p><b>اليوم مغلق لهذا الخط</b></p>':''}<div id="dbox">${T.mine}</div>
   <div class="sum"><b>الأصناف المباعة</b>${Object.entries(x.items).filter(([,n])=>n).map(([i,n])=>`<div><span>${esc(cfg.products[i].n)}</span><span>${money(n)}</span></div>`).join('')||'<p>لا توجد مبيعات</p>'}</div>
   <div class="sum"><b>العملاء</b>${x.who.map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]).map(([n,v,p])=>`<div><span>${esc(n)}</span><span>${money(v)} · مدفوع ${money(p)}</span></div>`).join('')||'<p>لا يوجد</p>'}</div>
-  ${cashBox(key,x)}
-  ${closeBtn(key,'يومية الخط')}${dayBox('إجمالي كل الخطوط',all)}<p><button data-tab="stock">جرد المخزن لهذا اليوم</button></p>`;
+  ${expBox(key)}<div id="cbox">${cashBox(key,x)}</div>
+  ${closeBtn(key,'يومية الخط')}<div id="abox">${T.all}</div><p><button data-tab="stock">جرد المخزن لهذا اليوم</button></p>`;
 }
 let by='month',per={};
 const shift=()=>{const d=new Date();if(by==='day')d.setDate(d.getDate()-1);else{d.setDate(1);d.setMonth(d.getMonth()-1)}const s=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return by==='day'?s:s.slice(0,7)};
@@ -235,13 +251,13 @@ function render(){
     ${shut(day,route)?'<p><b>هذا اليوم مغلق لهذا الخط</b></p>':''}
     <label>بحث بالاسم أو المحل أو المنطقة أو التليفون<input id="search" type="search" value="${esc(query)}"></label>
     <div class="road">${list.map(([id,c])=>`<button class="stop" data-cust="${id}" data-s="${esc([c.name,c.phone,c.shop,c.area].join(' '))}"><span>${esc(c.name)}${c.shop||c.area?`<small>${esc([c.shop,c.area].filter(Boolean).join(' · '))}</small>`:''}<small>${esc(c.phone)}</small><small>بيع ${day}: ${money(num(c.days&&c.days[day]&&c.days[day].v))}</small><small>مدفوع ${money(num(c.paid))} · آجل ${money(due(c))}</small></span><b>${money(total(c))}</b></button>`).join('')||'<p>لا يوجد عملاء في هذا الخط. أضف أول عميل.</p>'}<p id="none" hidden>لا يوجد عميل بهذا الاسم أو الرقم في هذا الخط.</p></div>
-    <p><button class="go" data-act="addCust">إضافة عميل</button></p>${dayBox('يومية '+r.name+' '+day,closing[day+'_'+route]||daySum(route,day))}${box('ملخص '+r.name,stats(list.map(x=>x[1])))}`;
+    <p><button class="go" data-act="addCust">إضافة عميل</button></p>${dayBox('يومية '+r.name+' '+day,closing[day+'_'+route]||daySum(route,day),exOf(day,route))}${box('ملخص '+r.name,stats(list.map(x=>x[1])),spentAll(route))}`;
     filter();
   }else if(tab==='products'){
     v.innerHTML=`<div class="two">${field('waste','نسبة الإهلاك %',cfg.waste,'decimal')}${field('bucket','قيمة خصم الجردل الفارغ',cfg.bucket,'decimal')}</div><div class="row"><small>الصنف</small><small>سعر البيع</small><small>التكلفة</small></div>`+
     cfg.products.map((p,i)=>`<div class="row">${['n','p','c'].map(k=>`<input data-p="${i}" data-k="${k}" aria-label="${k==='n'?'اسم الصنف':k==='p'?'سعر البيع':'التكلفة'} ${i+1}" value="${esc(p[k]||'')}" ${k==='n'?'':'inputmode="decimal" placeholder="0"'}>`).join('')}</div>`).join('');
   }else{
-    v.innerHTML='<p><button class="go" data-act="export">تنزيل ملف خريطة العملاء</button></p>'+box('كل الخطوط',stats(Object.values(cust)))+cfg.routes.map(r=>box(r.name,stats(of(r.id).map(x=>x[1])))).join('');
+    v.innerHTML='<p><button class="go" data-act="export">تنزيل ملف خريطة العملاء</button></p>'+box('كل الخطوط',stats(Object.values(cust)),spentAll())+cfg.routes.map(r=>box(r.name,stats(of(r.id).map(x=>x[1])),spentAll(r.id))).join('');
   }
 }
 function mapUrl(v){
@@ -349,6 +365,15 @@ document.addEventListener('click',async e=>{
 document.addEventListener('input',e=>{if(edit&&e.target.matches('input')){read();const rec=build();$('tot').textContent=money(rec.days[edit.t].v);$('all').textContent=money(total(rec));$('rem').textContent=money(due(rec))}});
 document.addEventListener('change',async e=>{
   const t=e.target;if(edit)return;
+  if(t.dataset.ex){
+    const k=t.dataset.key,f=t.dataset.ex,id=k+'_exp',before=closing[id];
+    if(closing[k])return render();
+    closing[id]={...before,[f]:f==='note'?t.value.trim():num(t.value)};
+    const paint=()=>{const T=totals();$('dbox').innerHTML=T.mine;$('abox').innerHTML=T.all;$('cbox').innerHTML=cashBox(k,closing[k]||daySum(route,day))};
+    paint();
+    if(!await save('closing/'+id,closing[id])){before?closing[id]=before:delete closing[id];render()}
+    return;
+  }
   if(t.id==='invd'){inv.date=t.value||today();inv.ask=false;return render()}
   if(t.id==='cmpa'||t.id==='cmpb'){per[by+t.id.slice(-1)]=t.value;return render()}
   if(t.id==='day'){day=t.value||today();return render()}
