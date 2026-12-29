@@ -37,26 +37,24 @@ small{color:var(--mute);display:block}
 .inv{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 72px 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px}
 .inv input{padding:6px}
 .neg{color:var(--bad)}
+[hidden]{display:none!important}
+.bill #out,.bill h1,.bill nav{display:none}
+.bill .sum div{gap:10px}
 </style>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 </head>
 <body>
 <main>
 <h1>مبيعات خطوط السير</h1>
-<div id="login" class="sum" hidden><label>الإيميل<input id="em" type="email" dir="ltr" autocomplete="username"></label><label>كلمة السر<input id="pw" type="password" dir="ltr" autocomplete="current-password"></label><p><button class="go" id="in">دخول</button></p></div>
-<p id="who" hidden><small id="role"></small><button id="out">تسجيل خروج</button> <label id="impbox" hidden>استيراد البيانات القديمة (data.json)<input id="imp" type="file" accept=".json"></label></p>
+<form id="login" hidden class="sum"><b>تسجيل الدخول</b><label>الإيميل<input id="em" type="email" autocomplete="username" required></label><label>الباسورد<input id="pw" type="password" autocomplete="current-password" required></label><p><button class="go">دخول</button></p></form>
+<p><button id="out" hidden>تسجيل خروج</button></p>
 <nav id="nav"></nav>
 <p id="msg"></p>
 <div id="view">جارٍ التحميل…</div>
 </main>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
-// ===== عدّل القيمتين دول فقط =====
-const firebaseConfig={apiKey:"PUT_HERE",authDomain:"PUT_HERE",projectId:"PUT_HERE",appId:"PUT_HERE"};
-const OWNER="owner@example.com"; // إيميلك (صاحب الصلاحيات)
-// ================================
-let admin=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=v=>{const n=parseFloat(String(v??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.'));return isFinite(n)?n:0};
@@ -68,7 +66,6 @@ let cust={},tab='routes',route='r1',edit=null,db=null,ready=false,askDel=false;
 function local(){try{return JSON.parse(localStorage.getItem('rs')||'{}')}catch(e){return{}}}
 function keep(){try{localStorage.setItem('rs',JSON.stringify({cfg,cust,stock,closing}));return true}catch(e){return false}}
 async function save(path,data){
-  if(!admin)return false;
   if(!ready){$('msg').textContent='انتظر اكتمال تحميل البيانات';return false}
   try{
     if(db){const d=db.doc(path);data?await d.set(data):await d.delete()}
@@ -205,9 +202,8 @@ let inv=null;
 function invoiceView(){
   const c=cust[inv.id],d=inv.date,y=(c.days&&c.days[d])||null,q=(c.log&&c.log[d])||{};
   const rows=Object.entries(q).filter(([,n])=>n).map(([i,n])=>{const p=y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p;return`<div><span>${esc(cfg.products[i].n)} (${money(n)} × ${money(p)})</span><span>${money(n*p)}</span></div>`}).join('');
-  $('view').innerHTML=`<p><button data-act="back">رجوع</button></p><label>تاريخ الفاتورة<input id="invd" type="date" value="${d}"></label>
-  <div class="sum"><b>فاتورة ${esc(c.name)}</b><small>${esc([c.shop,c.area,c.phone].filter(Boolean).join(' · '))}</small>
-  ${y||rows?rows+line('الخصم',money(num(y&&y.disc)))+line('جرادل فارغة',money(num(y&&y.buckets)))+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div>`;
+  $('view').innerHTML=`<div class="sum"><b style="display:block;text-align:center;font-size:24px;font-weight:800;color:var(--brand);border-bottom:2px solid var(--brand);margin-bottom:8px">الريان فودز</b><small>التاريخ: ${d}</small><b>فاتورة ${esc(c.name)}</b><small>${esc([c.shop,c.area,c.phone].filter(Boolean).join(' · '))}</small>
+  ${y||rows?rows+line('الخصم',money(num(y&&y.disc)))+line('جرادل فارغة',money(num(y&&y.buckets)))+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips"><button data-act="back">رجوع</button>${y&&(rows||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
 }
 let query='';
 const norm=s=>String(s??'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
@@ -221,6 +217,7 @@ document.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.
 function render(){
   $('nav').innerHTML=[['routes','خطوط السير'],['daily','اليومية'],['compare','الشهر والمقارنة'],['stock','المخزن والجرد'],['products','الأصناف والأسعار'],['report','التقرير']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
   const v=$('view');
+  document.body.classList.toggle('bill',!!inv&&!edit);
   if(edit)return editor();
   if(inv)return invoiceView();
   if(tab==='compare')return compareView();
@@ -265,7 +262,7 @@ async function exportMap(){
 }
 function editor(){
   const old=cust[edit.id],c=edit.data,rec=build();
-  $('view').innerHTML=`<p><b>تاريخ البيع: ${edit.t}</b></p><div class="two">${field('name','اسم العميل',c.name)}${field('phone','رقم الهاتف',c.phone,'tel')}</div>
+  $('view').innerHTML=`<p><b>فاتورة العميل بتاريخ: ${edit.t}</b></p><div class="two">${field('name','اسم العميل',c.name)}${field('phone','رقم الهاتف',c.phone,'tel')}</div>
   <div class="two">${field('shop','اسم المحل',c.shop)}${field('area','المنطقة بالتحديد',c.area)}</div>
   <div class="row"><small>الصنف</small><small>السعر</small><small>بيع اليوم</small></div>
   ${cfg.products.map((p,i)=>`<div class="row"><span>${esc(p.n)}</span><span>${money(p.p)}</span><input data-q="${i}" aria-label="كمية ${esc(p.n)}" inputmode="decimal" value="${esc(c.q[i]||'')}"></div>`).join('')}
@@ -273,12 +270,12 @@ function editor(){
   ${field('map','موقع العميل (الصق الإحداثيات أو رابط جوجل ماب)',c.map)}
   <p>${mapUrl(c.map)?`<a href="${esc(mapUrl(c.map))}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">فتح الموقع على جوجل ماب</a>`:''}</p>
   ${field('note','ملاحظات',c.note)}
-  <div class="sum"><div><span>قيمة بيع اليوم</span><span id="tot">${money(rec.days[edit.t].v)}</span></div></div>
+  <div class="sum"><div><span>إجمالي الفاتورة</span><span id="tot">${money(rec.days[edit.t].v)}</span></div></div>
   ${field('paid','تم دفع اليوم',c.paid,'decimal')}
   <div class="sum"><div><span>إجمالي العميل الكلي</span><span id="all">${money(total(rec))}</span></div><div><span>المتبقي آجل</span><span id="rem">${money(due(rec))}</span></div></div>
   ${shut(edit.t,c.route)?'<p><b>يومية اليوم مغلقة. أعد فتحها لتعديل البيع.</b></p>':''}
   ${cust[edit.id]&&due(cust[edit.id])>0?`<div class="sum"><b>تحصيل آجل (عليه ${money(due(cust[edit.id]))})</b>${field('collect','المبلغ المحصل','','decimal')}<p><button class="go" data-act="collect">تسجيل التحصيل</button></p></div>`:''}
-  <div class="chips"><button class="go" data-act="saveCust">حفظ العميل</button><button data-act="close">رجوع بدون حفظ</button>${cust[edit.id]?`<button data-inv="${edit.id}">فواتير العميل</button>`:''}${cust[edit.id]?`<button class="bad" data-act="del">${askDel?'اضغط للتأكيد':'حذف العميل'}</button>`:''}</div>`;
+  <div class="chips"><button class="go" data-act="saveCust">تأكيد الفاتورة</button><button data-act="close">رجوع بدون حفظ</button>${cust[edit.id]?`<button data-inv="${edit.id}">فواتير العميل</button>`:''}${cust[edit.id]?`<button class="bad" data-act="del">${askDel?'اضغط للتأكيد':'حذف العميل'}</button>`:''}</div>`;
 }
 function read(){
   const c=edit.data;
@@ -321,13 +318,24 @@ document.addEventListener('click',async e=>{
     if(!await save('customers/'+edit.id,rec)){cust[edit.id]=old;b.disabled=false;return}
     edit.data.paid=num(edit.data.paid)+amt;
   }
+  else if(d.act==='delInv'){
+    const {id,date:t}=inv,old=cust[id],y=old.days&&old.days[t];
+    if(!y)return;
+    if(shut(t,old.route)){$('msg').textContent='يومية هذا اليوم مغلقة. أعد فتحها أولًا.';return}
+    if(!inv.ask){inv.ask=true;return render()}
+    edit={id,t,data:{...structuredClone(old),q:{},paid:y.paid||'',disc:'',buckets:''}};
+    const rec=build();edit=null;inv.ask=false;
+    rec.days[t]={pr:{},v:0,cost:0,waste:0,paid:num(y.paid),disc:0,buckets:0};
+    cust[id]=rec;b.disabled=true;
+    if(!await save('customers/'+id,rec)){cust[id]=old;b.disabled=false;return}
+  }
   else if(d.act==='close')edit=null;
   else if(d.act==='saveCust'){
     const c=read();if(!c.name){$('msg').textContent='اكتب اسم العميل أولًا';$('name').focus();return}
     const old=cust[edit.id],rec=build(),t=edit.t;
     const sig=x=>JSON.stringify([cfg.products.map((p,i)=>num(x&&x.log&&x.log[t]&&x.log[t][i])),DAY.map(k=>num(x&&x.days&&x.days[t]&&x.days[t][k]))]);
     if(shut(t,c.route)&&sig(old)!==sig(rec)){$('msg').textContent='يومية اليوم مغلقة. أعد فتحها أولًا.';return}cust[edit.id]=structuredClone(rec);b.disabled=true;
-    if(await save('customers/'+edit.id,rec))edit=null;else{old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
+    if(await save('customers/'+edit.id,rec)){if(Object.keys(rec.log[t]).length){inv={id:edit.id,date:t};scrollTo(0,0)}edit=null}else{old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
   }else if(d.act==='del'){
     if(!askDel){read();askDel=true}
     else{const old=cust[edit.id];delete cust[edit.id];if(await save('customers/'+edit.id,null))edit=null;else cust[edit.id]=old}
@@ -337,7 +345,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('input',e=>{if(edit&&e.target.matches('input')){read();const rec=build();$('tot').textContent=money(rec.days[edit.t].v);$('all').textContent=money(total(rec));$('rem').textContent=money(due(rec))}});
 document.addEventListener('change',async e=>{
   const t=e.target;if(edit)return;
-  if(t.id==='invd'){inv.date=t.value||today();return render()}
+  if(t.id==='invd'){inv.date=t.value||today();inv.ask=false;return render()}
   if(t.id==='cmpa'||t.id==='cmpb'){per[by+t.id.slice(-1)]=t.value;return render()}
   if(t.id==='day'){day=t.value||today();return render()}
   if(t.dataset.rc){
@@ -362,15 +370,9 @@ document.addEventListener('change',async e=>{
   await saveCfg();
 });
 const refresh=()=>{if(!edit&&!(document.activeElement&&document.activeElement.tagName==='INPUT'))render()};
-// صاحبك: مشاهدة فقط (والحماية الحقيقية في قواعد Firestore)
-function lock(){
-  if(admin)return;
-  $('view').querySelectorAll('input').forEach(i=>{if(!['day','search','invd','cmpa','cmpb'].includes(i.id))i.disabled=true});
-  $('view').querySelectorAll('[data-close],[data-act=addRoute],[data-act=addCust],[data-act=saveCust],[data-act=del],[data-act=collect]').forEach(x=>x.hidden=true);
-}
-new MutationObserver(lock).observe($('view'),{childList:true,subtree:true});
-function boot(){
-  db=firebase.firestore();db.settings({ignoreUndefinedProperties:true});
+firebase.initializeApp({apiKey:"AIzaSyBjoITAubxZ4ZVEnnFMsF6MOY7Xi9FBMSs",authDomain:"mabeat-db6cc.firebaseapp.com",projectId:"mabeat-db6cc",storageBucket:"mabeat-db6cc.firebasestorage.app",messagingSenderId:"114121686093",appId:"1:114121686093:web:025ba3d29fd8377c137004"});
+const auth=firebase.auth();
+function start(){
   let a=false,b=false,k=false,z=false;
   const done=()=>{ready=a&&b&&k&&z;if(ready)$('msg').textContent='';refresh()};
   const fail=()=>{$('msg').textContent='تعذر تحميل البيانات. أعد فتح الصفحة.'};
@@ -379,27 +381,18 @@ function boot(){
   db.collection('stock').onSnapshot(s=>{stock={};s.docs.forEach(x=>stock[x.id]=structuredClone(x.data()));if(!s.metadata.fromCache)k=true;done()},fail);
   db.collection('customers').onSnapshot(s=>{cust={};s.docs.forEach(x=>cust[x.id]=structuredClone(x.data()));if(!s.metadata.fromCache)b=true;done()},fail);
 }
-$('imp').addEventListener('change',async e=>{
-  const f=e.target.files[0];if(!f||!admin)return;
-  try{
-    for(const [path,data] of Object.entries(JSON.parse(await f.text())))await db.doc(path).set(data);
-    $('msg').textContent='تم استيراد البيانات';$('impbox').hidden=true;
-  }catch(err){$('msg').textContent='لم يكتمل الاستيراد، حاول مرة أخرى'}
+let started=false;
+auth.onAuthStateChanged(u=>{
+  if(!u){if(started)return location.reload();$('login').hidden=false;$('view').textContent='';return}
+  started=true;$('login').hidden=true;$('out').hidden=false;$('view').textContent='جارٍ التحميل…';
+  db=firebase.firestore();start();
 });
-if(firebaseConfig.apiKey==='PUT_HERE'){$('view').textContent='أضف بيانات Firebase في أول الملف';}
-else{
-  firebase.initializeApp(firebaseConfig);
-  const auth=firebase.auth();let started=false;
-  $('in').onclick=()=>auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value).then(()=>$('msg').textContent='').catch(()=>$('msg').textContent='الإيميل أو كلمة السر غير صحيحة، أو لا يوجد اتصال');
-  $('out').onclick=()=>auth.signOut().then(()=>location.reload());
-  auth.onAuthStateChanged(u=>{
-    $('login').hidden=!!u;$('who').hidden=!u;$('view').hidden=!u;
-    if(!u||started)return;
-    started=true;admin=u.email.toLowerCase()===OWNER.toLowerCase();
-    $('role').textContent=admin?'صلاحيات كاملة':'مشاهدة فقط';
-    $('view').textContent='جارٍ التحميل…';$('impbox').hidden=!admin;boot();
-  });
-}
+$('login').addEventListener('submit',async e=>{
+  e.preventDefault();$('msg').textContent='';
+  try{await auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value)}
+  catch(x){$('msg').textContent='لم يتم الدخول. راجع الإيميل والباسورد والإنترنت. ('+x.code+')'}
+});
+$('out').onclick=()=>auth.signOut();
 </script>
 </body>
 </html>
