@@ -199,13 +199,16 @@ function totals(){
   cfg.routes.forEach(z=>{const y=dayOf(z.id,day);for(const k in all)all[k]+=num(y[k])});
   return{mine:dayBox('يومية '+r.name,dayOf(route,day),exOf(day,route)),all:dayReport(day)};
 }
-function cashBox(key,x){
-  const shutDay=!!closing[key],val=shutDay?(x.cash??''):(cashIn[key]??'');
-  const who=x.who.map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]);
-  const credit=who.reduce((s,[,v,p])=>s+Math.max(0,v-p),0),old=who.reduce((s,[,v,p])=>s+Math.max(0,p-Math.max(0,v)),0);
-  const e=closing[key+'_exp']||{},need=x.paid-spent(e)-num(e.supply);
-  return`<label>الكاش اللي معاك<input id="cash" data-key="${key}" data-need="${need}" inputmode="decimal" value="${esc(val)}" ${shutDay?'disabled':''}></label>
-  <div class="sum">${line('إجمالي آجل اليوم',money(credit))}${line('تحصيل من آجل قديم',money(old))}${line('المحصل',money(x.paid))}${line('مصاريف وسيارة',money(spent(e)))}${line('توريد كاش',money(num(e.supply)))}${line('الكاش المتبقي',money(need))}<div><span>العجز / الزيادة</span><span id="gap">${val===''?'—':gap(num(val)-need)}</span></div></div>`;
+function cashBox(d){
+  const k=d+'_cash';
+  let paid=0,credit=0,old=0,ret=0,saved=null;
+  cfg.routes.forEach(z=>{
+    const x=dayOf(z.id,d),shot=closing[d+'_'+z.id];paid+=num(x.paid);ret+=num(x.ret);
+    if(shot&&shot.cash!==undefined)saved=num(saved)+num(shot.cash);
+    (x.who||[]).map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]).forEach(([,v,p])=>{credit+=Math.max(0,v-p);old+=Math.max(0,p-Math.max(0,v))});
+  });
+  const e=exSum(d,cfg.routes),need=paid-spent(e)-e.supply,val=cashIn[d]??(closing[k]?closing[k].cash:saved)??'';
+  return`<div class="sum"><b>كاش اليوم كله (كل الخطوط) ${d}</b><label>الكاش اللي معاك<input id="cash" data-key="${d}" data-need="${need}" inputmode="decimal" value="${esc(val)}"></label>${line('إجمالي آجل اليوم',money(credit))}${line('تحصيل من آجل قديم',money(old))}${line('المحصل',money(paid))}${line('المرتجعات (مخصومة من الفواتير)',money(ret))}${line('يطرح: السيارة',money(e.car))}${line('يطرح: المصروفات',money(e.misc+e.other))}${line('يطرح: توريد كاش',money(e.supply))}${line('الكاش المتبقي',money(need))}<div><span>العجز / الزيادة</span><span id="gap">${val===''?'—':gap(num(val)-need)}</span></div></div>`;
 }
 document.addEventListener('input',e=>{const t=e.target;if(t.id!=='cash')return;cashIn[t.dataset.key]=t.value;$('gap').innerHTML=t.value===''?'—':gap(num(t.value)-num(t.dataset.need))});
 function dailyView(){
@@ -214,12 +217,13 @@ function dailyView(){
   const T=totals();
   $('view').innerHTML=`<label>التاريخ<input id="day" type="date" value="${day}"></label>
   <div id="abox">${T.all}</div>
+  <div id="cbox">${cashBox(day)}</div>
   <div class="chips">${cfg.routes.map(z=>`<button data-route="${z.id}" class="${z.id===route?'on':''}">${esc(z.name)}</button>`).join('')}</div>
   ${closing[key]?'<p><b>اليوم مغلق لهذا الخط</b></p>':''}<div id="dbox">${T.mine}</div>
   <div class="sum"><b>الأصناف المباعة</b>${Object.entries(x.items).filter(([,n])=>n).map(([i,n])=>`<div><span>${esc(cfg.products[i].n)}</span><span>${money(n)}</span></div>`).join('')||'<p>لا توجد مبيعات</p>'}</div>
   <div class="sum"><b>الأصناف المرتجعة</b>${Object.entries(x.rets||{}).map(([i,z])=>line(esc(cfg.products[i].n),money(z.n)+' · '+money(z.v))).join('')||'<p>لا توجد مرتجعات</p>'}</div>
   <div class="sum"><b>العملاء</b>${x.who.map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]).map(([n,v,p])=>`<div class="${v>p?'neg':''}"><span>${esc(n)}</span><span>${money(v)} · مدفوع ${money(p)}</span></div>`).join('')||'<p>لا يوجد</p>'}</div>
-  ${expBox(key)}<div id="cbox">${cashBox(key,x)}</div>
+  ${expBox(key)}
   ${closeBtn(key,'يومية الخط')}<p><button data-tab="stock">جرد المخزن لهذا اليوم</button></p>`;
 }
 let by='month',per={};
@@ -360,9 +364,12 @@ document.addEventListener('click',async e=>{
     if(askClose!==k){askClose=k;return render()}
     askClose='';const cut=k.indexOf('_'),dt=k.slice(0,cut),r=k.slice(cut+1);
     const before=closing[k];
-    if(!before&&r!=='stock'&&(cashIn[k]??'').trim()===''){askClose='';render();$('msg').textContent='اكتب الكاش اللي معاك أولًا';return}
-    const rec=before?null:r==='stock'?{at:Date.now()}:{...daySum(r,dt),cash:num(cashIn[k]),at:Date.now()};
-    if(before&&before.cash!==undefined)cashIn[k]=String(before.cash);
+    const rec=before?null:r==='stock'?{at:Date.now()}:{...daySum(r,dt),at:Date.now()};
+    if(before&&before.cash!==undefined&&!closing[dt+'_cash']){
+      const sum={cash:cfg.routes.reduce((n,z)=>n+num((closing[dt+'_'+z.id]||{}).cash),0)};
+      if(!await save('closing/'+dt+'_cash',sum))return render();
+      closing[dt+'_cash']=sum;
+    }
     rec?closing[k]=rec:delete closing[k];
     if(!await save('closing/'+k,rec)){before?closing[k]=before:delete closing[k]}
     return render();
@@ -426,11 +433,17 @@ document.addEventListener('input',e=>{if(edit&&e.target.matches('input')){read()
 document.addEventListener('change',async e=>{
   const t=e.target;
   if(edit){if(t.dataset.ri!==undefined){const u=unit(cust[edit.id]||{},+t.value);t.closest('.ret').querySelector('[data-rp]').value=u.p;read();render()}return}
+  if(t.id==='cash'){
+    const d=t.dataset.key,id=d+'_cash',before=closing[id],rec={cash:t.value.trim()===''?'':num(t.value)};
+    closing[id]=rec;
+    if(!await save('closing/'+id,rec)){before?closing[id]=before:delete closing[id]}
+    return;
+  }
   if(t.dataset.ex){
     const k=t.dataset.key,f=t.dataset.ex,id=k+'_exp',before=closing[id];
     if(closing[k])return render();
     closing[id]={...before,[f]:f==='note'?t.value.trim():num(t.value)};
-    const paint=()=>{const T=totals();$('dbox').innerHTML=T.mine;$('abox').innerHTML=T.all;$('cbox').innerHTML=cashBox(k,closing[k]||daySum(route,day))};
+    const paint=()=>{const T=totals();$('dbox').innerHTML=T.mine;$('abox').innerHTML=T.all;$('cbox').innerHTML=cashBox(day)};
     paint();
     if(!await save('closing/'+id,closing[id])){before?closing[id]=before:delete closing[id];render()}
     return;
