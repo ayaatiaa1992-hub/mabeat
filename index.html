@@ -234,12 +234,22 @@ function filter(){
   $('none').hidden=!(all.length&&!shown);
 }
 document.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;filter()}});
+function customersView(){
+  const rn=id=>(cfg.routes.find(r=>r.id===id)||{}).name||'';
+  const list=Object.entries(cust).sort((a,b)=>String(a[1].name).localeCompare(String(b[1].name),'ar'));
+  $('view').innerHTML=`<p><button class="go" data-act="addCust">إضافة عميل</button></p>
+  <label>بحث بالاسم أو المحل أو المنطقة أو التليفون<input id="search" type="search" value="${esc(query)}"></label>
+  <p>عدد العملاء: ${list.length}</p>
+  <div class="road">${list.map(([id,c])=>`<button class="stop" data-cust="${id}" data-s="${esc([c.name,c.phone,c.shop,c.area,rn(c.route)].join(' '))}"><span>${esc(c.name)}<small>${esc([rn(c.route),c.shop,c.area].filter(Boolean).join(' · '))}</small><small>${esc(c.phone)}</small><small>آجل ${money(due(c))}</small></span><b>${money(total(c))}</b></button>`).join('')||'<p>لا يوجد عملاء.</p>'}<p id="none" hidden>لا يوجد عميل بهذا الاسم أو الرقم.</p></div>`;
+  filter();
+}
 function render(){
-  $('nav').innerHTML=[['routes','خطوط السير'],['daily','اليومية'],['compare','الشهر والمقارنة'],['stock','المخزن والجرد'],['products','الأصناف والأسعار'],['report','التقرير']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
+  $('nav').innerHTML=[['routes','خطوط السير'],['customers','العملاء'],['daily','اليومية'],['compare','الشهر والمقارنة'],['stock','المخزن والجرد'],['products','الأصناف والأسعار'],['report','التقرير']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
   const v=$('view');
   document.body.classList.toggle('bill',!!inv&&!edit);
   if(edit)return editor();
   if(inv)return invoiceView();
+  if(tab==='customers')return customersView();
   if(tab==='compare')return compareView();
   if(tab==='daily')return dailyView();
   if(tab==='stock')return stockView();
@@ -283,6 +293,7 @@ async function exportMap(){
 function editor(){
   const old=cust[edit.id],c=edit.data,rec=build();
   $('view').innerHTML=`<p><b>فاتورة العميل بتاريخ: ${edit.t}</b></p><div class="two">${field('name','اسم العميل',c.name)}${field('phone','رقم الهاتف',c.phone,'tel')}</div>
+  ${old?'':`<label>خط السير<select id="croute" style="font:inherit;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${cfg.routes.map(r=>`<option value="${r.id}" ${r.id===c.route?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`}
   <div class="two">${field('shop','اسم المحل',c.shop)}${field('area','المنطقة بالتحديد',c.area)}</div>
   <div class="row"><small>الصنف</small><small>السعر</small><small>بيع اليوم</small></div>
   ${cfg.products.map((p,i)=>`<div class="row"><span>${esc(p.n)}</span><span>${money(p.p)}</span><input data-q="${i}" aria-label="كمية ${esc(p.n)}" inputmode="decimal" value="${esc(c.q[i]||'')}"></div>`).join('')}
@@ -295,11 +306,12 @@ function editor(){
   <div class="sum"><div><span>إجمالي العميل الكلي</span><span id="all">${money(total(rec))}</span></div><div><span>المتبقي آجل</span><span id="rem">${money(due(rec))}</span></div></div>
   ${shut(edit.t,c.route)?'<p><b>يومية اليوم مغلقة. أعد فتحها لتعديل البيع.</b></p>':''}
   ${cust[edit.id]&&due(cust[edit.id])>0?`<div class="sum"><b>تحصيل آجل (عليه ${money(due(cust[edit.id]))})</b>${field('collect','المبلغ المحصل','','decimal')}<p><button class="go" data-act="collect">تسجيل التحصيل</button></p></div>`:''}
-  <div class="chips"><button class="go" data-act="saveCust">تأكيد الفاتورة</button><button data-act="close">رجوع بدون حفظ</button>${cust[edit.id]?`<button data-inv="${edit.id}">فواتير العميل</button>`:''}${cust[edit.id]?`<button class="bad" data-act="del">${askDel?'اضغط للتأكيد':'حذف العميل'}</button>`:''}</div>`;
+  <div class="chips"><button class="go" data-act="saveCust">تأكيد الفاتورة</button><button data-act="saveInfo">حفظ العميل بدون فاتورة</button><button data-act="close">رجوع بدون حفظ</button>${cust[edit.id]?`<button data-inv="${edit.id}">فواتير العميل</button>`:''}${cust[edit.id]?`<button class="bad" data-act="del">${askDel?'اضغط للتأكيد':'حذف العميل'}</button>`:''}</div>`;
 }
 function read(){
   const c=edit.data;
   for(const k of ['name','phone','disc','buckets','note','paid','shop','area','map'])c[k]=$(k).value.trim();
+  if($('croute'))c.route=$('croute').value;
   document.querySelectorAll('[data-q]').forEach(e=>c.q[e.dataset.q]=num(e.value));
   return c;
 }
@@ -322,7 +334,7 @@ document.addEventListener('click',async e=>{
   if(d.inv){inv={id:d.inv,date:today()};edit=null;scrollTo(0,0)}
   else if(d.act==='back')inv=null;
   else if(d.by)by=d.by;
-  else if(d.tab){inv=null;if(d.tab==='routes')day=today();tab=d.tab;edit=null}
+  else if(d.tab){inv=null;if(d.tab==='routes'||d.tab==='customers')day=today();tab=d.tab;edit=null}
   else if(d.route)route=d.route;
   else if(d.cust){openCust(d.cust);scrollTo(0,0)}
   else if(d.act==='addCust')openCust(uid(),{route,name:'',phone:'',q:{},note:'',shop:'',area:'',map:''});
@@ -350,6 +362,15 @@ document.addEventListener('click',async e=>{
     if(!await save('customers/'+id,rec)){cust[id]=old;b.disabled=false;return}
   }
   else if(d.act==='close')edit=null;
+  else if(d.act==='saveInfo'){
+    const c=read();if(!c.name){$('msg').textContent='اكتب اسم العميل أولًا';$('name').focus();return}
+    const old=cust[edit.id],was=(old&&old.log&&old.log[edit.t])||{},day0=(old&&old.days&&old.days[edit.t])||{};
+    if(cfg.products.some((p,i)=>num(c.q[i])!==num(was[i]))||DAY.some(k=>num(c[k])!==num(day0[k]))){$('msg').textContent='فيه كميات أو مبالغ مكتوبة. اضغط تأكيد الفاتورة، أو امسحها ثم احفظ العميل.';scrollTo(0,0);return}
+    const rec=old?{...old}:{route:c.route,q:{},log:{},days:{}};
+    for(const k of ['name','phone','shop','area','map','note'])rec[k]=c[k];
+    cust[edit.id]=rec;b.disabled=true;
+    if(await save('customers/'+edit.id,rec))edit=null;else{old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
+  }
   else if(d.act==='saveCust'){
     const c=read();if(!c.name){$('msg').textContent='اكتب اسم العميل أولًا';$('name').focus();return}
     const old=cust[edit.id],rec=build(),t=edit.t;
