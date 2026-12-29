@@ -175,7 +175,13 @@ function dayReport(d){
   Object.values(cust).forEach(c=>{const y=c.days&&c.days[d];Object.entries((c.log&&c.log[d])||{}).forEach(([i,n])=>{val[i]=num(val[i])+num(n)*num(y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p)})});
   const e=exSum(d,cfg.routes),net=t.v-t.cost-t.waste-spent(e);
   const ids=Object.keys({...items,...rets}).filter(i=>num(items[i])||rets[i]);
-  return`<div class="sum"><b>تقرير مجمع لكل الخطوط ${d}</b>${rows([['المبيعات قبل المرتجعات',t.v+t.ret],['يطرح: المرتجعات',t.ret],['صافي المبيعات',t.v],['يطرح: تكلفة البضاعة',t.cost],['يطرح: السيارة',e.car],['يطرح: المصروفات',e.misc],['يطرح: مصاريف أخرى',e.other],['يطرح: الإهلاك',t.waste],['صافي الربح',net],['المحصل',t.paid],['توريد كاش',e.supply],['الكاش المتبقي',t.paid-spent(e)-e.supply]])}</div>
+  let old=0;cfg.routes.forEach(z=>(dayOf(z.id,d).who||[]).forEach(w=>{const[,v,p]=Array.isArray(w)?w:[w.n,w.v,w.p];old+=Math.max(0,p-Math.max(0,v))}));
+  const credit=t.v+old-t.paid,out=spent(e),gp=t.v-t.cost;
+  const noCost=ids.filter(i=>num(items[i])&&!num(cfg.products[i].c)).map(i=>esc(cfg.products[i].n));
+  return`${noCost.length?`<div class="sum"><b class="neg">تنبيه: أصناف مباعة بدون تكلفة في الإعدادات: ${noCost.join('، ')}</b></div>`:''}
+  <div class="sum"><b>حركة الفلوس (كل الخطوط) ${d}</b>${rows([['إجمالي المبيعات',t.v+t.ret],['يضاف: تحصيل آجل قديم',old],['يطرح: المرتجعات',t.ret],['يطرح: آجل اليوم',credit],['يطرح: السيارة',e.car],['يطرح: المصروفات',e.misc],['يطرح: مصاريف أخرى',e.other],['إجمالي المتبقي',t.paid-out]])}</div>
+  <div class="sum"><b>الربح من المباع الفعلي</b>${rows([['المبيعات الفعلية (بعد المرتجعات)',t.v],['يطرح: التكلفة الفعلية',t.cost],['الربح قبل الإهلاك والمصروفات',gp]])}</div>
+  <div class="sum"><b>صافي الربح</b>${rows([['الربح قبل الإهلاك والمصروفات',gp],['يطرح: الإهلاك',t.waste],['يطرح: المصروفات (السيارة + الباقي)',out],['صافي الربح',net]])}</div>
   <div class="sum"><b>الأصناف المباعة</b>${ids.map(i=>line(esc(cfg.products[i].n),'مباع '+money(num(items[i]))+' · '+money(num(val[i]))+(rets[i]?' · مرتجع '+money(rets[i].n):''))).join('')||'<p>لا توجد مبيعات</p>'}${line('إجمالي العدد المباع',money(Object.values(items).reduce((a,n)=>a+num(n),0)))}</div>${bucketBox(t.buckets)}`;
 }
 const EXP=[['car','السيارة'],['misc','المصروفات'],['other','مصاريف أخرى'],['supply','توريد كاش']];
