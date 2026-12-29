@@ -110,7 +110,7 @@ function stats(list){
   return{paid,credit,sales,ret,waste,cost,profit:sales-waste-cost,buckets:list.reduce((s,c)=>s+num(c.buckets),0)};
 }
 const bucketBox=n=>`<div class="sum"><div><span>الجرادل الفارغة</span><span>${n}</span></div></div>`;
-const box=(t,s,out)=>`<div class="sum"><b>${esc(t)}</b>${[['إجمالي المبيعات',s.sales],['المرتجعات (مخصومة)',s.ret],['المدفوع',s.paid],['المتبقي آجل',s.credit],['تكلفة البضاعة',s.cost],['إجمالي الأرباح',s.sales-s.cost],['يطرح: الإهلاك',s.waste],['يطرح: المصاريف والسيارة',out],['صافي الربح',s.profit-out]].map(r=>rows([r])).join('')}</div>${bucketBox(s.buckets)}`;
+const box=(t,s,out)=>`<div class="sum"><b>${esc(t)}</b>${[['إجمالي المبيعات',s.sales],['المرتجعات (مخصومة)',s.ret],['المدفوع',s.paid],['المتبقي آجل',s.credit],['تكلفة البضاعة',s.cost],['إجمالي الأرباح',s.sales-s.cost],['يطرح: الإهلاك',s.waste],['يطرح: المصروفات (بدون السيارة)',out],['صافي الربح',s.profit-out]].map(r=>rows([r])).join('')}</div>${bucketBox(s.buckets)}`;
 const of=r=>Object.entries(cust).filter(([,c])=>c.route===r).sort((a,b)=>a[0]<b[0]?-1:1);
 const field=(id,label,val,mode='text')=>`<label>${label}<input id="${id}" inputmode="${mode}" value="${esc(val)}"></label>`;
 
@@ -173,7 +173,7 @@ function dayReport(d){
   });
   const val={};
   Object.values(cust).forEach(c=>{const y=c.days&&c.days[d];Object.entries((c.log&&c.log[d])||{}).forEach(([i,n])=>{val[i]=num(val[i])+num(n)*num(y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p)})});
-  const e=exSum(d,cfg.routes),net=t.v-t.cost-t.waste-spent(e);
+  const e=exSum(d,cfg.routes),net=t.v-t.cost-t.waste-opex(e);
   const ids=Object.keys({...items,...rets}).filter(i=>num(items[i])||rets[i]);
   let old=0;cfg.routes.forEach(z=>(dayOf(z.id,d).who||[]).forEach(w=>{const[,v,p]=Array.isArray(w)?w:[w.n,w.v,w.p];old+=Math.max(0,p-Math.max(0,v))}));
   const credit=t.v+old-t.paid,out=spent(e),gp=t.v-t.cost;
@@ -181,16 +181,17 @@ function dayReport(d){
   return`${noCost.length?`<div class="sum"><b class="neg">تنبيه: أصناف مباعة بدون تكلفة في الإعدادات: ${noCost.join('، ')}</b></div>`:''}
   <div class="sum"><b>حركة الفلوس (كل الخطوط) ${d}</b>${rows([['إجمالي المبيعات',t.v+t.ret],['يضاف: تحصيل آجل قديم',old],['يطرح: المرتجعات',t.ret],['يطرح: آجل اليوم',credit],['يطرح: السيارة',e.car],['يطرح: المصروفات',e.misc],['يطرح: مصاريف أخرى',e.other],['إجمالي المتبقي',t.paid-out]])}</div>
   <div class="sum"><b>الربح من المباع الفعلي</b>${rows([['المبيعات الفعلية (بعد المرتجعات)',t.v],['يطرح: التكلفة الفعلية',t.cost],['الربح قبل الإهلاك والمصروفات',gp]])}</div>
-  <div class="sum"><b>صافي الربح</b>${rows([['الربح قبل الإهلاك والمصروفات',gp],['يطرح: الإهلاك',t.waste],['يطرح: المصروفات (السيارة + الباقي)',out],['صافي الربح',net]])}</div>
+  <div class="sum"><b>صافي الربح</b>${rows([['الربح قبل الإهلاك والمصروفات',gp],['يطرح: الإهلاك',t.waste],['يطرح: المصروفات (بدون السيارة)',opex(e)],['صافي الربح',net]])}</div>
   <div class="sum"><b>الأصناف المباعة</b>${ids.map(i=>line(esc(cfg.products[i].n),'مباع '+money(num(items[i]))+' · '+money(num(val[i]))+(rets[i]?' · مرتجع '+money(rets[i].n):''))).join('')||'<p>لا توجد مبيعات</p>'}${line('إجمالي العدد المباع',money(Object.values(items).reduce((a,n)=>a+num(n),0)))}</div>${bucketBox(t.buckets)}`;
 }
 const EXP=[['car','السيارة'],['misc','المصروفات'],['other','مصاريف أخرى'],['supply','توريد كاش']];
 const exOf=(d,r)=>closing[d+'_'+r+'_exp']||{};
 const spent=e=>num(e.car)+num(e.misc)+num(e.other);
+const opex=e=>num(e.misc)+num(e.other);
 const exSum=(d,routes)=>{const o={car:0,misc:0,other:0,supply:0};routes.forEach(z=>{const e=exOf(d,z.id);for(const k in o)o[k]+=num(e[k])});return o};
-const spentAll=r=>Object.entries(closing).reduce((s,[k,e])=>{const m=k.match(/^[^_]+_(.+)_exp$/);return m&&(!r||m[1]===r)?s+spent(e):s},0);
+const spentAll=r=>Object.entries(closing).reduce((s,[k,e])=>{const m=k.match(/^[^_]+_(.+)_exp$/);return m&&(!r||m[1]===r)?s+opex(e):s},0);
 const rows=a=>a.map(([n,v])=>`<div><span>${n}</span><span>${money(v)}</span></div>`).join('');
-const dayBox=(t,x,e)=>`<div class="sum"><b>${esc(t)}</b>${[['مبيعات اليوم',x.v],['المحصل',x.paid],['آجل اليوم',x.v-x.paid],['الخصم',x.disc],['المرتجعات',num(x.ret)],['تكلفة البضاعة',x.cost],['إجمالي الأرباح',x.v-x.cost],['يطرح: الإهلاك',x.waste],...EXP.filter(([k])=>k!=='supply').map(([k,n])=>['يطرح: '+n,num(e[k])]),['صافي الربح',x.v-x.cost-x.waste-spent(e)]].map(r=>rows([r])).join('')}</div>
+const dayBox=(t,x,e)=>`<div class="sum"><b>${esc(t)}</b>${[['مبيعات اليوم',x.v],['المحصل',x.paid],['آجل اليوم',x.v-x.paid],['الخصم',x.disc],['المرتجعات',num(x.ret)],['تكلفة البضاعة',x.cost],['إجمالي الأرباح',x.v-x.cost],['يطرح: الإهلاك',x.waste],...EXP.filter(([k])=>k!=='supply'&&k!=='car').map(([k,n])=>['يطرح: '+n,num(e[k])]),['صافي الربح',x.v-x.cost-x.waste-opex(e)]].map(r=>rows([r])).join('')}</div>
 <div class="sum">${rows([['المحصل',x.paid],['مصاريف وسيارة',spent(e)],['توريد كاش',num(e.supply)],['الكاش المتبقي',x.paid-spent(e)-num(e.supply)]])}</div>${bucketBox(x.buckets)}`;
 const closeBtn=(key,label)=>`<p><button class="${closing[key]?'bad':'go'}" data-close="${key}">${askClose===key?'اضغط للتأكيد':(closing[key]?'إعادة فتح ':'إغلاق ')+label}</button></p>`;
 let cashIn={};
