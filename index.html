@@ -281,8 +281,8 @@ function waUrl(c,d){
   const msg=['*الريان فودز*',`فاتورة: ${c.name}`,`التاريخ: ${d}`,'',...items,...back,'',
     num(y.buckets)?`جرادل فارغة: ${money(num(y.buckets))}`:'',
     num(y.disc)?`خصم عملاء: ${money(num(y.disc))}`:'',
-    `إجمالي الفاتورة: ${money(num(y.v))}`,`المدفوع: ${money(num(y.paid))}`,`متبقي الفاتورة: ${money(num(y.v)-num(y.paid))}`,
-    `إجمالي الآجل عليك: ${money(due(c))}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n');
+    `إجمالي الفاتورة: ${money(num(y.v))}`,`كاش: ${money(num(y.paid))}`,`متبقي الفاتورة: ${money(num(y.v)-num(y.paid))}`,
+    `آجل: ${money(due(c))}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n');
   return`https://wa.me/${p}?text=${encodeURIComponent(msg)}`;
 }
 function invoiceView(){
@@ -290,7 +290,7 @@ function invoiceView(){
   const rows=Object.entries(q).filter(([,n])=>n).map(([i,n])=>{const p=y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p;return`<div><span>${esc(cfg.products[i].n)} (${money(n)} × ${money(p)})</span><span>${money(n*p)}</span></div>`}).join('');
   const back=retsOf(c,d),backRows=back.map(l=>line(`مرتجع: ${esc(cfg.products[l.i].n)} (${money(num(l.n))} × ${money(num(l.p))})`,money(-num(l.n)*num(l.p)))).join('');
   $('view').innerHTML=`<div class="sum"><b style="display:block;text-align:center;font-size:24px;font-weight:800;color:var(--brand);border-bottom:2px solid var(--brand);margin-bottom:8px">الريان فودز</b><small>التاريخ: ${d}</small><b>فاتورة ${esc(c.name)}</b><small>${esc([c.shop,c.area,c.phone].filter(Boolean).join(' · '))}</small>
-  ${y||rows?rows+backRows+line('جرادل فارغة',money(num(y&&y.buckets)))+(num(y&&y.disc)?line('الإجمالي قبل الخصم',money(num(y.v)+num(y.disc)))+line('يطرح: خصم عملاء',money(num(y.disc))):'')+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid)))+(num(c.opening)?line('أجل قديم مسجل',money(num(c.opening))):'')+line('إجمالي الآجل على العميل',money(due(c))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips">${y&&(rows||back.length)?(waUrl(c,d)?`<a href="${esc(waUrl(c,d))}" target="_blank" rel="noopener" style="display:inline-block;background:#0b6b3a;color:#fff;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none">إرسال على واتساب</a>`:'<small>أضف رقم هاتف صحيح للعميل لإرسال الفاتورة على واتساب</small>'):''}<button data-act="back">رجوع</button>${y&&(rows||back.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
+  ${y||rows?rows+backRows+line('جرادل فارغة',money(num(y&&y.buckets)))+(num(y&&y.disc)?line('الإجمالي قبل الخصم',money(num(y.v)+num(y.disc)))+line('خصم عملاء',money(num(y.disc))):'')+`<div style="font-weight:800;font-size:18px;color:var(--brand)"><span>إجمالي الفاتورة</span><span>${money(num(y&&y.v))}</span></div>`+line('كاش',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid)))+(num(c.opening)?line('أجل قديم مسجل',money(num(c.opening))):'')+line('آجل',money(due(c))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips">${y&&(rows||back.length)?(waUrl(c,d)?`<button type="button" data-img="1" data-wa="${esc(waUrl(c,d))}" style="display:inline-block;background:#0b6b3a;color:#fff;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none;border:0">إرسال على واتساب</button>`:'<small>أضف رقم هاتف صحيح للعميل لإرسال الفاتورة على واتساب</small>'):''}<button data-act="back">رجوع</button>${y&&(rows||back.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
 }
 let query='';
 const norm=s=>String(s??'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
@@ -535,6 +535,45 @@ $('login').addEventListener('submit',async e=>{
   catch(x){$('msg').textContent='لم يتم الدخول. راجع الإيميل والباسورد والإنترنت. ('+x.code+')'}
 });
 $('out').onclick=()=>auth.signOut();
+</script>
+<script>
+document.addEventListener('click',function(ev){
+  var btn=ev.target.closest('[data-img]'); if(!btn) return;
+  var box=btn.closest('.chips').previousElementSibling;
+  var W=720,P=32,cv=document.createElement('canvas'),x=cv.getContext('2d'),rows=[];
+  Array.prototype.forEach.call(box.children,function(el){
+    var green='#0f6b57',t=el.tagName,last=el===box.lastElementChild;
+    var big=last||(el.getAttribute('style')||'').indexOf('--brand')>-1;
+    if(t==='DIV'&&el.children.length===2) rows.push({a:el.children[0].textContent,b:el.children[1].textContent,s:big?36:28,w:big?800:400,c:big?green:'#1f2a28',line:last});
+    else rows.push({a:el.textContent,s:t==='B'?(el===box.firstElementChild?48:34):24,w:t==='SMALL'?400:800,c:el===box.firstElementChild?green:(t==='SMALL'?'#666':'#1f2a28'),mid:el===box.firstElementChild});
+  });
+  function font(r,s){x.font=r.w+' '+s+'px Tahoma, Arial, sans-serif';}
+  cv.width=W;
+  cv.height=P*2+rows.reduce(function(h,r){return h+r.s*1.7+(r.line?20:0);},0);
+  x.fillStyle='#fff';x.fillRect(0,0,W,cv.height);
+  x.direction='rtl';x.textBaseline='middle';
+  var y=P;
+  rows.forEach(function(r){
+    if(r.line){x.fillStyle='#ddd';x.fillRect(P,y+8,W-P*2,2);y+=20;}
+    var m=y+r.s*0.85,s=r.s,bw=0;
+    font(r,s);
+    if(r.b!==undefined){x.textAlign='left';x.fillStyle=r.c;x.fillText(r.b,P,m);bw=x.measureText(r.b).width+20;}
+    while(s>16&&x.measureText(r.a).width>W-P*2-bw){s--;font(r,s);}
+    x.textAlign=r.mid?'center':'right';x.fillStyle=r.c;x.fillText(r.a,r.mid?W/2:W-P,m);
+    y+=r.s*1.7;
+  });
+  var bin=atob(cv.toDataURL('image/png').split(',')[1]),arr=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+  var file=new File([arr],'invoice.png',{type:'image/png'});
+  function save(){
+    var a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='invoice.png';
+    document.body.appendChild(a);a.click();a.remove();
+    alert('صورة الفاتورة اتحفظت على الموبايل. افتح واتساب وابعتها للعميل من الصور.');
+  }
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file]}).catch(function(e){if(e.name!=='AbortError') save();});
+  } else save();
+});
 </script>
 </body>
 </html>
