@@ -129,7 +129,15 @@ function stockView(){
   cfg.products.map((p,i)=>{const x=count(i);return`<div class="inv"><span>${esc(p.n)}${x.back?`<small>مرتجع ${money(x.back)}</small>`:''}</span><span>${money(x.open)}</span><input data-rc="${i}" aria-label="استلام ${esc(p.n)}" inputmode="decimal" placeholder="0" value="${esc(x.got||'')}" ${closing[day+'_stock']?'disabled':''}><span>${money(x.sold)}</span><b id="left${i}" class="${x.left<0?'neg':''}">${money(x.left)}</b></div>`}).join('')+(closing[day+'_stock']?'<p><b>جرد هذا اليوم مغلق</b></p>':'')+closeBtn(day+'_stock','جرد اليوم');
 }
 let closing={},askClose='';
-const shut=(d,r)=>!!(closing[d+'_'+r]||closing[d+'_stock']);
+const merged=d=>(closing[d+'_merge']||{}).to;
+const shut=(d,r)=>!!(closing[d+'_'+(merged(d)||r)]||closing[d+'_stock']);
+const dayCust=(r,d)=>{const to=merged(d);return !to?of(r):to===r?Object.entries(cust).sort((a,b)=>a[0]<b[0]?-1:1):[]};
+const dayEx=(d,r)=>{const to=merged(d);return !to?exOf(d,r):to===r?exSum(d,cfg.routes):{}};
+let askMerge='';
+function mergeBtn(){
+  const to=merged(day),r=cfg.routes.find(x=>x.id===(to||route));
+  return`<p>${to?`<b>كل مبيعات ${day} مضمومة على ${esc(r.name)}</b><br>`:''}<button class="${to?'bad':'go'}" data-act="merge">${askMerge===day?'اضغط للتأكيد':to?'إلغاء الضم':'ضم كل مبيعات اليوم على '+esc(r.name)}</button></p>`;
+}
 const costOf=c=>cfg.products.reduce((s,p,i)=>s+num(c.q[i])*unit(c,i).c,0)-num(c.retc);
 const DAY=['paid','disc','buckets','ret','retc'];
 const retsOf=(c,d)=>(c&&c.days&&c.days[d]&&c.days[d].rets)||[];
@@ -154,13 +162,13 @@ function build(){
 }
 function daySum(r,d){
   const x={v:0,paid:0,cost:0,waste:0,disc:0,buckets:0,ret:0},items={},rets={},who=[];
-  of(r).forEach(([,c])=>{
+  dayCust(r,d).forEach(([,c])=>{
     const y=c.days&&c.days[d],q=(c.log&&c.log[d])||{};
     if(y){for(const k in x)x[k]+=num(y[k]);if(num(y.v)||num(y.paid))who.push({n:c.name,v:num(y.v),p:num(y.paid)})}
     for(const i in q)items[i]=num(items[i])+num(q[i]);
     retsOf(c,d).forEach(l=>{const z=rets[l.i]||(rets[l.i]={n:0,v:0});z.n+=num(l.n);z.v+=num(l.n)*num(l.p)});
   });
-  x.cost=of(r).reduce((s,[,c])=>s+Object.entries((c.log&&c.log[d])||{}).reduce((t,[i,n])=>t+num(n)*num(unit(c,i).c),0)-retsOf(c,d).reduce((t,l)=>t+retCost(l),0),0);
+  x.cost=dayCust(r,d).reduce((s,[,c])=>s+Object.entries((c.log&&c.log[d])||{}).reduce((t,[i,n])=>t+num(n)*num(unit(c,i).c),0)-retsOf(c,d).reduce((t,l)=>t+retCost(l),0),0);
   return{...x,items,rets,who};
 }
 const dayOf=(r,d)=>{const s=closing[d+'_'+r];return s?{...s,cost:num(s.cost)||daySum(r,d).cost}:daySum(r,d)};
@@ -204,7 +212,7 @@ function totals(){
   const r=cfg.routes.find(x=>x.id===route),key=day+'_'+route;
   const all={v:0,paid:0,cost:0,waste:0,disc:0,buckets:0,ret:0};
   cfg.routes.forEach(z=>{const y=dayOf(z.id,day);for(const k in all)all[k]+=num(y[k])});
-  return{mine:dayBox('يومية '+r.name,dayOf(route,day),exOf(day,route)),all:dayReport(day)};
+  return{mine:dayBox('يومية '+r.name,dayOf(route,day),dayEx(day,route)),all:dayReport(day)};
 }
 function cashBox(d){
   const k=d+'_cash';
@@ -225,6 +233,7 @@ function dailyView(){
   $('view').innerHTML=`<label>التاريخ<input id="day" type="date" value="${day}"></label>
   <div id="abox">${T.all}</div>
   <div id="cbox">${cashBox(day)}</div>
+  ${mergeBtn()}
   <div class="chips">${cfg.routes.map(z=>`<button data-route="${z.id}" class="${z.id===route?'on':''}">${esc(z.name)}</button>`).join('')}</div>
   ${closing[key]?'<p><b>اليوم مغلق لهذا الخط</b></p>':''}<div id="dbox">${T.mine}</div>
   <div class="sum"><b>الأصناف المباعة</b>${Object.entries(x.items).filter(([,n])=>n).map(([i,n])=>`<div><span>${esc(cfg.products[i].n)}</span><span>${money(n)}</span></div>`).join('')||'<p>لا توجد مبيعات</p>'}</div>
@@ -305,7 +314,7 @@ function render(){
     ${shut(day,route)?'<p><b>هذا اليوم مغلق لهذا الخط</b></p>':''}
     <label>بحث بالاسم أو المحل أو المنطقة أو التليفون<input id="search" type="search" value="${esc(query)}"></label>
     <div class="road">${list.map(([id,c])=>`<button class="stop" data-cust="${id}" data-s="${esc([c.name,c.phone,c.shop,c.area].join(' '))}"><span><span class="${due(c)>0?'neg':''}">${esc(c.name)}</span>${c.shop||c.area?`<small>${esc([c.shop,c.area].filter(Boolean).join(' · '))}</small>`:''}<small>${esc(c.phone)}</small><small>بيع ${day}: ${money(num(c.days&&c.days[day]&&c.days[day].v))}</small><small class="${due(c)>0?'neg':''}">مدفوع ${money(num(c.paid))} · آجل ${money(due(c))}</small></span><b>${money(total(c))}</b></button>`).join('')||'<p>لا يوجد عملاء في هذا الخط. أضف أول عميل.</p>'}<p id="none" hidden>لا يوجد عميل بهذا الاسم أو الرقم في هذا الخط.</p></div>
-    <p><button class="go" data-act="addCust">إضافة عميل</button></p>${dayBox('يومية '+r.name+' '+day,dayOf(route,day),exOf(day,route))}${box('ملخص '+r.name,stats(list.map(x=>x[1])),spentAll(route))}`;
+    <p><button class="go" data-act="addCust">إضافة عميل</button></p>${dayBox('يومية '+r.name+' '+day,dayOf(route,day),dayEx(day,route))}${box('ملخص '+r.name,stats(list.map(x=>x[1])),spentAll(route))}`;
     filter();
   }else if(tab==='products'){
     v.innerHTML=`<div class="two">${field('waste','نسبة الإهلاك %',cfg.waste,'decimal')}</div><div class="row"><small>الصنف</small><small>سعر البيع</small><small>التكلفة</small></div>`+
@@ -387,6 +396,13 @@ document.addEventListener('click',async e=>{
   else if(d.tab){inv=null;if(d.tab==='routes'||d.tab==='customers')day=today();tab=d.tab;edit=null}
   else if(d.route)route=d.route;
   else if(d.cust){openCust(d.cust);scrollTo(0,0)}
+  else if(d.act==='merge'){
+    if(cfg.routes.some(z=>closing[day+'_'+z.id])){$('msg').textContent='فيه خط مقفول في اليوم ده. أعد فتحه الأول.';return}
+    if(askMerge!==day){askMerge=day;return render()}
+    askMerge='';const id=day+'_merge',before=closing[id],rec=before?null:{to:route};
+    rec?closing[id]=rec:delete closing[id];
+    if(!await save('closing/'+id,rec)){before?closing[id]=before:delete closing[id]}
+  }
   else if(d.act==='addCust')openCust(uid(),{route,name:'',phone:'',q:{},note:'',shop:'',area:'',map:''});
   else if(d.act==='addRoute'){const id=uid();cfg.routes.push({id,name:'خط '+(cfg.routes.length+1)});route=id;await saveCfg()}
   else if(d.act==='collect'){
