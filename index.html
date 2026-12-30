@@ -271,12 +271,26 @@ function compareView(){
     ${r.a.days.map(([d,v,p])=>line(d,money(v)+' · مدفوع '+money(p))).join('')}</details>`).join('')||'<p>لا توجد مبيعات مسجلة في الفترتين.</p>'}`;
 }
 let inv=null;
+function waUrl(c,d){
+  let p=norm(c.phone).replace(/\D/g,'');
+  if(p.startsWith('00'))p=p.slice(2);else if(/^01\d{9}$/.test(p))p='2'+p;else if(/^1\d{9}$/.test(p))p='20'+p;
+  if(p.length<11)return'';
+  const y=(c.days&&c.days[d])||{},q=(c.log&&c.log[d])||{};
+  const items=Object.entries(q).filter(([,n])=>n).map(([i,n])=>{const pr=y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p;return`- ${cfg.products[i].n}: ${money(n)} × ${money(pr)} = ${money(n*pr)}`});
+  const back=retsOf(c,d).map(l=>`- مرتجع ${cfg.products[l.i].n}: ${money(num(l.n))} × ${money(num(l.p))} = ${money(-num(l.n)*num(l.p))}`);
+  const msg=['*الريان فودز*',`فاتورة: ${c.name}`,`التاريخ: ${d}`,'',...items,...back,'',
+    num(y.buckets)?`جرادل فارغة: ${money(num(y.buckets))}`:'',
+    num(y.disc)?`خصم عملاء: ${money(num(y.disc))}`:'',
+    `إجمالي الفاتورة: ${money(num(y.v))}`,`المدفوع: ${money(num(y.paid))}`,`متبقي الفاتورة: ${money(num(y.v)-num(y.paid))}`,
+    `إجمالي الآجل عليك: ${money(due(c))}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n');
+  return`https://wa.me/${p}?text=${encodeURIComponent(msg)}`;
+}
 function invoiceView(){
   const c=cust[inv.id],d=inv.date,y=(c.days&&c.days[d])||null,q=(c.log&&c.log[d])||{};
   const rows=Object.entries(q).filter(([,n])=>n).map(([i,n])=>{const p=y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p;return`<div><span>${esc(cfg.products[i].n)} (${money(n)} × ${money(p)})</span><span>${money(n*p)}</span></div>`}).join('');
   const back=retsOf(c,d),backRows=back.map(l=>line(`مرتجع: ${esc(cfg.products[l.i].n)} (${money(num(l.n))} × ${money(num(l.p))})`,money(-num(l.n)*num(l.p)))).join('');
   $('view').innerHTML=`<div class="sum"><b style="display:block;text-align:center;font-size:24px;font-weight:800;color:var(--brand);border-bottom:2px solid var(--brand);margin-bottom:8px">الريان فودز</b><small>التاريخ: ${d}</small><b>فاتورة ${esc(c.name)}</b><small>${esc([c.shop,c.area,c.phone].filter(Boolean).join(' · '))}</small>
-  ${y||rows?rows+backRows+line('جرادل فارغة',money(num(y&&y.buckets)))+(num(y&&y.disc)?line('الإجمالي قبل الخصم',money(num(y.v)+num(y.disc)))+line('يطرح: خصم عملاء',money(num(y.disc))):'')+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid)))+(num(c.opening)?line('أجل قديم مسجل',money(num(c.opening))):'')+line('إجمالي الآجل على العميل',money(due(c))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips"><button data-act="back">رجوع</button>${y&&(rows||back.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
+  ${y||rows?rows+backRows+line('جرادل فارغة',money(num(y&&y.buckets)))+(num(y&&y.disc)?line('الإجمالي قبل الخصم',money(num(y.v)+num(y.disc)))+line('يطرح: خصم عملاء',money(num(y.disc))):'')+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid)))+(num(c.opening)?line('أجل قديم مسجل',money(num(c.opening))):'')+line('إجمالي الآجل على العميل',money(due(c))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips">${y&&(rows||back.length)?(waUrl(c,d)?`<a href="${esc(waUrl(c,d))}" target="_blank" rel="noopener" style="display:inline-block;background:#0b6b3a;color:#fff;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none">إرسال على واتساب</a>`:'<small>أضف رقم هاتف صحيح للعميل لإرسال الفاتورة على واتساب</small>'):''}<button data-act="back">رجوع</button>${y&&(rows||back.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
 }
 let query='';
 const norm=s=>String(s??'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
@@ -445,7 +459,9 @@ document.addEventListener('click',async e=>{
     const old=cust[edit.id],rec=build(),t=edit.t;
     const sig=x=>JSON.stringify([cfg.products.map((p,i)=>num(x&&x.log&&x.log[t]&&x.log[t][i])),DAY.map(k=>num(x&&x.days&&x.days[t]&&x.days[t][k])),retsOf(x,t)]);
     if(shut(t,c.route)&&sig(old)!==sig(rec)){$('msg').textContent='يومية اليوم مغلقة. أعد فتحها أولًا.';return}cust[edit.id]=structuredClone(rec);b.disabled=true;
-    if(await save('customers/'+edit.id,rec)){if(Object.keys(rec.log[t]).length||rec.days[t].rets.length){inv={id:edit.id,date:t};scrollTo(0,0)}edit=null}else{old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
+    const hasInv=Object.keys(rec.log[t]).length||rec.days[t].rets.length,url=hasInv?waUrl(rec,t):'';
+    const wa=url?window.open('','_blank'):null;
+    if(await save('customers/'+edit.id,rec)){if(hasInv){inv={id:edit.id,date:t};scrollTo(0,0)}edit=null;if(wa){wa.opener=null;wa.location.href=url}}else{wa&&wa.close();old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
   }else if(d.act==='del'){
     if(!askDel){read();askDel=true}
     else{const old=cust[edit.id];delete cust[edit.id];if(await save('customers/'+edit.id,null))edit=null;else cust[edit.id]=old}
