@@ -187,8 +187,8 @@ function dayReport(d){
   const credit=t.v+old-t.paid,out=spent(e),gp=t.v-t.cost;
   const noCost=ids.filter(i=>num(items[i])&&!num(cfg.products[i].c)).map(i=>esc(cfg.products[i].n));
   return`${noCost.length?`<div class="sum"><b class="neg">تنبيه: أصناف مباعة بدون تكلفة في الإعدادات: ${noCost.join('، ')}</b></div>`:''}
-  <div class="sum"><b>حركة الفلوس (كل الخطوط) ${d}</b>${rows([['إجمالي المبيعات',t.v+t.ret],['يضاف: تحصيل آجل قديم',old],['يطرح: المرتجعات',t.ret],['يطرح: آجل اليوم',credit],['يطرح: السيارة',e.car],['يطرح: المصروفات',e.misc],['يطرح: مصاريف أخرى',e.other],['إجمالي المتبقي',t.paid-out]])}</div>
-  <div class="sum"><b>الربح من المباع الفعلي</b>${rows([['المبيعات الفعلية (بعد المرتجعات)',t.v],['يطرح: التكلفة الفعلية',t.cost],['الربح قبل الإهلاك والمصروفات',gp]])}</div>
+  <div class="sum"><b>حركة الفلوس (كل الخطوط) ${d}</b>${rows([['إجمالي المبيعات',t.v+t.ret+t.disc],['يطرح: خصم عملاء',t.disc],['يضاف: تحصيل آجل قديم',old],['يطرح: المرتجعات',t.ret],['يطرح: آجل اليوم',credit],['يطرح: السيارة',e.car],['يطرح: المصروفات',e.misc],['يطرح: مصاريف أخرى',e.other],['إجمالي المتبقي',t.paid-out]])}</div>
+  <div class="sum"><b>الربح من المباع الفعلي</b>${rows([['المبيعات الفعلية (بعد المرتجعات وقبل الخصم)',t.v+t.disc],['يطرح: التكلفة الفعلية',t.cost],['يطرح: خصم عملاء',t.disc],['الربح قبل الإهلاك والمصروفات',gp]])}</div>
   <div class="sum"><b>صافي الربح</b>${rows([['الربح قبل الإهلاك والمصروفات',gp],['يطرح: الإهلاك',t.waste],['يطرح: المصروفات (بدون السيارة)',opex(e)],['صافي الربح',net]])}</div>
   <div class="sum"><b>الأصناف المباعة</b>${ids.map(i=>line(esc(cfg.products[i].n),'مباع '+money(num(items[i]))+' · '+money(num(val[i]))+(rets[i]?' · مرتجع '+money(rets[i].n):''))).join('')||'<p>لا توجد مبيعات</p>'}${line('إجمالي العدد المباع',money(Object.values(items).reduce((a,n)=>a+num(n),0)))}</div>${bucketBox(t.buckets)}`;
 }
@@ -199,7 +199,7 @@ const opex=e=>num(e.misc)+num(e.other);
 const exSum=(d,routes)=>{const o={car:0,misc:0,other:0,supply:0};routes.forEach(z=>{const e=exOf(d,z.id);for(const k in o)o[k]+=num(e[k])});return o};
 const spentAll=r=>Object.entries(closing).reduce((s,[k,e])=>{const m=k.match(/^[^_]+_(.+)_exp$/);return m&&(!r||m[1]===r)?s+opex(e):s},0);
 const rows=a=>a.map(([n,v])=>`<div><span>${n}</span><span>${money(v)}</span></div>`).join('');
-const dayBox=(t,x,e)=>`<div class="sum"><b>${esc(t)}</b>${[['مبيعات اليوم',x.v],['المحصل',x.paid],['آجل اليوم',x.v-x.paid],['الخصم',x.disc],['المرتجعات',num(x.ret)],['تكلفة البضاعة',x.cost],['إجمالي الأرباح',x.v-x.cost],['يطرح: الإهلاك',x.waste],...EXP.filter(([k])=>k!=='supply'&&k!=='car').map(([k,n])=>['يطرح: '+n,num(e[k])]),['صافي الربح',x.v-x.cost-x.waste-opex(e)]].map(r=>rows([r])).join('')}</div>
+const dayBox=(t,x,e)=>`<div class="sum"><b>${esc(t)}</b>${[['مبيعات اليوم',x.v],['المحصل',x.paid],['آجل اليوم',x.v-x.paid],['المرتجعات',num(x.ret)],['تكلفة البضاعة',x.cost],['الأرباح قبل الخصم',x.v+x.disc-x.cost],['يطرح: خصم عملاء',x.disc],['إجمالي الأرباح',x.v-x.cost],['يطرح: الإهلاك',x.waste],...EXP.filter(([k])=>k!=='supply'&&k!=='car').map(([k,n])=>['يطرح: '+n,num(e[k])]),['صافي الربح',x.v-x.cost-x.waste-opex(e)]].map(r=>rows([r])).join('')}</div>
 <div class="sum">${rows([['المحصل',x.paid],['مصاريف وسيارة',spent(e)],['توريد كاش',num(e.supply)],['الكاش المتبقي',x.paid-spent(e)-num(e.supply)]])}</div>${bucketBox(x.buckets)}`;
 const closeBtn=(key,label)=>`<p><button class="${closing[key]?'bad':'go'}" data-close="${key}">${askClose===key?'اضغط للتأكيد':(closing[key]?'إعادة فتح ':'إغلاق ')+label}</button></p>`;
 let cashIn={};
@@ -276,7 +276,7 @@ function invoiceView(){
   const rows=Object.entries(q).filter(([,n])=>n).map(([i,n])=>{const p=y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p;return`<div><span>${esc(cfg.products[i].n)} (${money(n)} × ${money(p)})</span><span>${money(n*p)}</span></div>`}).join('');
   const back=retsOf(c,d),backRows=back.map(l=>line(`مرتجع: ${esc(cfg.products[l.i].n)} (${money(num(l.n))} × ${money(num(l.p))})`,money(-num(l.n)*num(l.p)))).join('');
   $('view').innerHTML=`<div class="sum"><b style="display:block;text-align:center;font-size:24px;font-weight:800;color:var(--brand);border-bottom:2px solid var(--brand);margin-bottom:8px">الريان فودز</b><small>التاريخ: ${d}</small><b>فاتورة ${esc(c.name)}</b><small>${esc([c.shop,c.area,c.phone].filter(Boolean).join(' · '))}</small>
-  ${y||rows?rows+backRows+line('الخصم',money(num(y&&y.disc)))+line('جرادل فارغة',money(num(y&&y.buckets)))+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid)))+(num(c.opening)?line('أجل قديم مسجل',money(num(c.opening))):'')+line('إجمالي الآجل على العميل',money(due(c))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips"><button data-act="back">رجوع</button>${y&&(rows||back.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
+  ${y||rows?rows+backRows+line('جرادل فارغة',money(num(y&&y.buckets)))+(num(y&&y.disc)?line('الإجمالي قبل الخصم',money(num(y.v)+num(y.disc)))+line('يطرح: خصم عملاء',money(num(y.disc))):'')+line('إجمالي الفاتورة',money(num(y&&y.v)))+line('المدفوع',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid)))+(num(c.opening)?line('أجل قديم مسجل',money(num(c.opening))):'')+line('إجمالي الآجل على العميل',money(due(c))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips"><button data-act="back">رجوع</button>${y&&(rows||back.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
 }
 let query='';
 const norm=s=>String(s??'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
@@ -352,7 +352,7 @@ function editor(){
   <div class="row"><small>الصنف</small><small>السعر</small><small>بيع اليوم</small></div>
   ${cfg.products.map((p,i)=>`<div class="row"><span>${esc(p.n)}</span><span>${money(p.p)}</span><input data-q="${i}" aria-label="كمية ${esc(p.n)}" inputmode="decimal" value="${esc(c.q[i]||'')}"></div>`).join('')}
   <div class="sum"><b>المرتجعات</b>${(c.rets||[]).map((l,x)=>`<div class="ret"><select data-ri="${x}" aria-label="الصنف المرتجع">${cfg.products.map((p,i)=>`<option value="${i}" ${i==l.i?'selected':''}>${esc(p.n)}</option>`).join('')}</select><label>الكمية<input data-rn inputmode="decimal" value="${esc(l.n||'')}"></label><label>السعر<input data-rp inputmode="decimal" value="${esc(l.p)}"></label><button data-act="delRet" data-x="${x}">حذف</button></div>`).join('')}<p><button data-act="addRet">إضافة صنف مرتجع</button></p></div>
-  <div class="two">${field('disc','خصم اليوم (مبلغ)',c.disc,'decimal')}${field('buckets','جرادل فارغة اليوم',c.buckets,'numeric')}</div>
+  <div class="two">${field('disc','خصم عملاء (مبلغ)',c.disc,'decimal')}${field('buckets','جرادل فارغة اليوم',c.buckets,'numeric')}</div>
   ${field('map','موقع العميل (الصق الإحداثيات أو رابط جوجل ماب)',c.map)}
   <p>${mapUrl(c.map)?`<a href="${esc(mapUrl(c.map))}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600">فتح الموقع على جوجل ماب</a>`:''}</p>
   ${field('note','ملاحظات',c.note)}
