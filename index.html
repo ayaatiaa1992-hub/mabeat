@@ -38,6 +38,14 @@ small{color:var(--mute);display:block}
 .inv{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 72px 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px}
 .inv input{padding:6px}
 .neg{color:var(--bad)}
+.up{color:#138a4a}.down{color:var(--bad)}
+.sel{font:inherit;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.sum div.tick{display:block;border:0;margin:0;padding:0;font:inherit;color:inherit}
+.tick strong{font-size:28px;display:block}
+.sum svg{display:block;width:100%;height:auto;direction:ltr}
+.sum .list>div,.sum .list>div:last-child{display:flex;justify-content:space-between;gap:8px;font:inherit;color:inherit;border:0;border-bottom:1px solid var(--line);margin:0;padding:4px 0}
+.sum div.list{display:block;border:0;margin:0;padding:0;font:inherit;color:inherit}
+.sum ul{margin:8px 0 0;padding-inline-start:18px}
 .sum .ret{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:10px}
 .sum div.ret:last-child{font-size:15px;color:inherit}
 .ret select{grid-column:1/-1;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
@@ -131,7 +139,15 @@ function stockView(){
 let closing={},askClose='';
 const merged=d=>(closing[d+'_merge']||{}).to;
 const shut=(d,r)=>!!(closing[d+'_'+(merged(d)||r)]||closing[d+'_stock']);
-const dayCust=(r,d)=>{const to=merged(d);return !to?of(r):to===r?Object.entries(cust).sort((a,b)=>a[0]<b[0]?-1:1):[]};
+const routeOn=(c,d)=>(c.rh&&c.rh[d])||c.route;
+const active=(c,d)=>{const y=(c.days&&c.days[d])||{};return !!(num(y.v)||num(y.paid)||Object.keys((c.log&&c.log[d])||{}).length||retsOf(c,d).length)};
+function moved(c,to){
+  const rh={...c.rh};
+  Object.keys({...c.days,...c.log}).forEach(d=>{if(!rh[d]&&active(c,d))rh[d]=c.route});
+  return{...c,route:to,rh};
+}
+const sorted=()=>Object.entries(cust).sort((a,b)=>a[0]<b[0]?-1:1);
+const dayCust=(r,d)=>{const to=merged(d);return !to?sorted().filter(([,c])=>routeOn(c,d)===r):to===r?Object.entries(cust).sort((a,b)=>a[0]<b[0]?-1:1):[]};
 const dayEx=(d,r)=>{const to=merged(d);return !to?exOf(d,r):to===r?exSum(d,cfg.routes):{}};
 let askMerge='';
 function mergeBtn(){
@@ -270,6 +286,83 @@ function compareView(){
     ${Object.entries(r.a.items).filter(([,n])=>n).map(([i,n])=>line(esc(cfg.products[i].n),money(n))).join('')}
     ${r.a.days.map(([d,v,p])=>line(d,money(v)+' · مدفوع '+money(p))).join('')}</details>`).join('')||'<p>لا توجد مبيعات مسجلة في الفترتين.</p>'}`;
 }
+let anP='week',anM='v',anR='';
+const iso=t=>new Date(t).toISOString().slice(0,10);
+const back=(d,n)=>iso(Date.parse(d)-n*864e5);
+const NAMES={v:'المبيعات',paid:'المحصل',net:'صافي الربح'};
+function dayStat(d,r){
+  const x={v:0,paid:0,net:0,credit:0,exp:0,items:{}};
+  cfg.routes.filter(z=>!r||z.id===r).forEach(z=>{
+    const y=dayOf(z.id,d),e=opex(dayEx(d,z.id));
+    x.v+=num(y.v);x.paid+=num(y.paid);x.exp+=e;x.net+=num(y.v)-num(y.cost)-num(y.waste)-e;
+    (y.who||[]).forEach(w=>{const[,v,p]=Array.isArray(w)?w:[w.n,w.v,w.p];x.credit+=Math.max(0,v-p)});
+    for(const i in y.items||{})x.items[i]=num(x.items[i])+num(y.items[i]);
+  });
+  return x;
+}
+function addUp(list){
+  const t={v:0,paid:0,net:0,credit:0,exp:0,items:{}};
+  list.forEach(x=>{for(const k of ['v','paid','net','credit','exp'])t[k]+=x[k];for(const i in x.items)t.items[i]=num(t.items[i])+x.items[i]});
+  return t;
+}
+function analysisView(){
+  const now=today(),set=new Set();
+  Object.values(cust).forEach(c=>Object.keys(c.days||{}).forEach(d=>{if(d<=now&&active(c,d))set.add(d)}));
+  Object.keys(closing).forEach(k=>{const m=k.match(/^(\d{4}-\d\d-\d\d)_.+_exp$/);if(m&&m[1]<=now)set.add(m[1])});
+  const dates=[...set].sort();
+  if(!dates.length){$('view').innerHTML='<div class="sum">سجّل أول فاتورة علشان يظهر التحليل.</div>';return}
+  const memo={},stat=d=>memo[d]||(memo[d]=dayStat(d,anR));
+  const size={day:1,week:7,month:30}[anP],pts=[];
+  const within=(from,to)=>dates.filter(d=>d>=from&&d<=to);
+  if(anP==='day')dates.slice(-14).forEach(d=>pts.push({from:d,to:d,full:true,...addUp([stat(d)])}));
+  else for(let i=7;i>=0;i--){
+    const to=back(now,i*size),from=back(to,size-1);
+    if(to>=dates[0])pts.push({from,to,full:from>=dates[0],...addUp(within(from,to).map(stat))});
+  }
+  const cur=pts[pts.length-1],prev=pts.length>1&&pts[pts.length-2].full?pts[pts.length-2]:null;
+  const pct=(a,b)=>b?(a-b)/Math.abs(b)*100:null;
+  const arrow=(a,b)=>{const p=pct(a,b);return p===null?'<span>جديد</span>':`<span class="${p<0?'down':'up'}">${p<0?'▼':'▲'} ${money(Math.abs(Math.round(p)))}%</span>`};
+  const vals=pts.map(p=>p[anM]),hi=Math.max(0,...vals),lo=Math.min(0,...vals),W=340,H=170;
+  const X=i=>pts.length>1?12+i*(W-24)/(pts.length-1):W/2,Y=v=>H-14-(v-lo)/((hi-lo)||1)*(H-30);
+  const chart=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="حركة ${NAMES[anM]}"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/>${vals.slice(1).map((v,i)=>`<line x1="${X(i)}" y1="${Y(vals[i])}" x2="${X(i+1)}" y2="${Y(v)}" stroke="${v<vals[i]?'var(--bad)':'#138a4a'}" stroke-width="3" stroke-linecap="round"/>`).join('')}${vals.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="var(--brand)"><title>${pts[i].to}: ${money(v)}</title></circle>`).join('')}<text x="2" y="12" font-size="11" fill="var(--mute)">${money(hi)}</text></svg><small>من ${pts[0].from} إلى ${cur.to}، أعلى قيمة ${money(hi)}</small>`;
+  const list=a=>`<div class="list">${a.map(([n,v])=>line(n,v)).join('')||'<p>لا يوجد</p>'}</div>`;
+  const card=(t,body)=>`<div class="sum"><b>${t}</b>${body}</div>`;
+  // الخطوط والأصناف: الفترة الحالية مقابل السابقة
+  const routes=cfg.routes.map(z=>{const f=p=>p?addUp(within(p.from,p.to).map(d=>dayStat(d,z.id))).v:0;return{n:z.name,a:f(cur),b:f(prev)}}).sort((a,b)=>b.a-a.a);
+  const ids=Object.keys({...cur.items,...(prev&&prev.items)});
+  const items=ids.map(i=>({i,n:esc((cfg.products[i]||{}).n),a:num(cur.items[i]),b:prev?num(prev.items[i]):0}));
+  const top=[...items].sort((a,b)=>b.a-a.a).slice(0,5),fall=prev?items.filter(x=>x.a<x.b).sort((a,b)=>(a.a-a.b)-(b.a-b.b)).slice(0,5):[];
+  // العملاء
+  const mine=Object.values(cust).filter(c=>!anR||c.route===anR);
+  const stopped=mine.map(c=>({c,last:Object.keys(c.days||{}).filter(d=>num(c.days[d].v)>0).sort().pop()})).filter(x=>x.last&&x.last<back(now,7)).sort((a,b)=>a.last<b.last?-1:1);
+  const debt=mine.filter(c=>due(c)>0).sort((a,b)=>due(b)-due(a)),allDebt=debt.reduce((s,c)=>s+due(c),0);
+  // الحلول المقترحة
+  const tips=[],names=a=>a.map(esc).join('، ');
+  if(prev&&cur.v<prev.v){
+    const worst=[...routes].sort((a,b)=>(a.a-a.b)-(b.a-b.b))[0];
+    tips.push(`المبيعات نازلة ${money(prev.v-cur.v)} عن الفترة السابقة.${!anR&&worst.a<worst.b?` أكبر نزول في ${esc(worst.n)}، ابدأ بمراجعة زيارات عملائه.`:''}`);
+  }else if(prev&&cur.v>prev.v)tips.push(`المبيعات طالعة ${money(cur.v-prev.v)}. تأكد إن رصيد الأصناف الأكثر بيعًا يكفي الزيادة.`);
+  if(fall.length)tips.push(`أصناف بيعها قل: ${fall.slice(0,3).map(x=>x.n).join('، ')}. اسأل العملاء عن السبب (سعر، جودة، منافس) وجرّب عرض لفترة قصيرة.`);
+  if(stopped.length)tips.push(`${stopped.length} عميل ماسحبش من أكثر من 7 أيام. زور أو كلّم: ${names(stopped.slice(0,3).map(x=>x.c.name))}.`);
+  if(cur.v&&cur.credit/cur.v>.3)tips.push(`الآجل ${money(Math.round(cur.credit/cur.v*100))}% من مبيعات الفترة. حدد سقف آجل لكل عميل واطلب دفعة قبل التحميل.`);
+  if(debt.length)tips.push(`أولوية التحصيل: ${names(debt.slice(0,3).map(c=>c.name))} (عليهم ${money(debt.slice(0,3).reduce((s,c)=>s+due(c),0))} من ${money(allDebt)}).`);
+  if(cur.v&&cur.net<0)tips.push('الفترة فيها خسارة. راجع التكلفة والخصومات والمصروفات.');
+  else if(cur.v&&cur.exp/cur.v>.1)tips.push(`المصروفات ${money(Math.round(cur.exp/cur.v*100))}% من المبيعات. راجع أكبر بنودها.`);
+  const thin=cfg.products.filter((p,i)=>cur.items[i]&&p.p&&p.c&&(p.p-p.c)/p.p<.1);
+  if(thin.length)tips.push(`هامش ربح أقل من 10% في: ${names(thin.slice(0,3).map(p=>p.n))}. راجع سعر البيع.`);
+  const noCost=cfg.products.filter((p,i)=>cur.items[i]&&!num(p.c));
+  if(noCost.length)tips.push(`فيه ${noCost.length} صنف مباع من غير تكلفة، فالربح ظاهر أعلى من الحقيقي. اكتب التكلفة في «الأصناف والأسعار».`);
+  const btns=(attr,o,on)=>`<div class="chips">${Object.entries(o).map(([k,t])=>`<button data-${attr}="${k}" class="${k===on?'on':''}">${t}</button>`).join('')}</div>`;
+  const label={day:'آخر يوم بيع',week:'آخر 7 أيام',month:'آخر 30 يوم'}[anP];
+  $('view').innerHTML=`${btns('anp',{day:'يومي',week:'أسبوعي',month:'شهري'},anP)}${btns('anm',NAMES,anM)}
+  <label>خط السير<select id="anr" class="sel"><option value="">كل الخطوط</option>${cfg.routes.map(r=>`<option value="${r.id}" ${r.id===anR?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label><br>
+  <div class="sum"><div class="tick">${NAMES[anM]}، ${label}<strong>${money(cur[anM])}</strong>${prev?arrow(cur[anM],prev[anM])+' عن الفترة السابقة ('+money(prev[anM])+')':'<small>لسه مفيش فترة سابقة كاملة للمقارنة.</small>'}</div>${chart}</div>
+  ${card('حلول مقترحة',tips.length?`<ul>${tips.map(t=>`<li>${t}</li>`).join('')}</ul>`:'<p>مفيش ملاحظات مهمة حاليًا.</p>')}
+  ${anR?'':card('ترتيب خطوط السير',list(routes.map(r=>[esc(r.n),money(r.a)+(prev?' '+arrow(r.a,r.b):'')])))}
+  ${card('أكثر الأصناف بيعًا',list(top.filter(x=>x.a).map(x=>[x.n,money(x.a)+(prev?' '+arrow(x.a,x.b):'')])))}
+  ${card('أكبر المديونيات',list(debt.slice(0,5).map(c=>[esc(c.name),money(due(c))])))}
+  ${card('عملاء متوقفين عن السحب',list(stopped.slice(0,8).map(x=>[esc(x.c.name),'آخر سحب '+x.last])))}`;
+}
 let inv=null;
 function waUrl(c,d){
   let p=norm(c.phone).replace(/\D/g,'');
@@ -311,12 +404,13 @@ function customersView(){
   filter();
 }
 function render(){
-  $('nav').innerHTML=[['routes','خطوط السير'],['customers','العملاء'],['daily','اليومية'],['compare','الشهر والمقارنة'],['stock','المخزن والجرد'],['products','الأصناف والأسعار'],['report','التقرير']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
+  $('nav').innerHTML=[['routes','خطوط السير'],['customers','العملاء'],['daily','اليومية'],['analysis','تحليل البيانات'],['compare','الشهر والمقارنة'],['stock','المخزن والجرد'],['products','الأصناف والأسعار'],['report','التقرير']].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('');
   const v=$('view');
   document.body.classList.toggle('bill',!!inv&&!edit);
   if(edit)return editor();
   if(inv)return invoiceView();
   if(tab==='customers')return customersView();
+  if(tab==='analysis')return analysisView();
   if(tab==='compare')return compareView();
   if(tab==='daily')return dailyView();
   if(tab==='stock')return stockView();
@@ -373,8 +467,9 @@ function editor(){
   <div class="sum"><div><span>إجمالي الفاتورة</span><span id="tot">${money(rec.days[edit.t].v)}</span></div></div>
   ${field('paid','تم دفع اليوم',c.paid,'decimal')}
   <div class="sum"><div><span>إجمالي العميل الكلي</span><span id="all">${money(total(rec))}</span></div><div><span>المتبقي آجل</span><span id="rem">${money(due(rec))}</span></div></div>
-  ${shut(edit.t,c.route)?'<p><b>يومية اليوم مغلقة. أعد فتحها لتعديل البيع.</b></p>':''}
+  ${shut(edit.t,routeOn(c,edit.t))?'<p><b>يومية اليوم مغلقة. أعد فتحها لتعديل البيع.</b></p>':''}
   ${cust[edit.id]&&due(cust[edit.id])>0?`<div class="sum"><b>تحصيل آجل (عليه ${money(due(cust[edit.id]))})</b>${field('collect','المبلغ المحصل','','decimal')}<p><button class="go" data-act="collect">تسجيل التحصيل</button></p></div>`:''}
+  ${old&&cfg.routes.length>1?`<div class="sum"><b>نقل العميل لخط سير آخر</b><small>مبيعات الأيام المسجلة تفضل في خطها القديم.</small><select id="moveTo" class="sel"><option value="">اختر الخط الجديد</option>${cfg.routes.filter(r=>r.id!==old.route).map(r=>`<option value="${r.id}" ${r.id===edit.to?'selected':''}>${esc(r.name)}</option>`).join('')}</select><p><button data-act="move">${edit.askMove?'اضغط لتأكيد النقل':'نقل العميل'}</button></p></div>`:''}
   <div class="chips"><button class="go" data-act="saveCust">تأكيد الفاتورة</button><button data-act="saveInfo">حفظ العميل بدون فاتورة</button><button data-act="close">رجوع بدون حفظ</button>${cust[edit.id]?`<button data-inv="${edit.id}">فواتير العميل</button>`:''}${cust[edit.id]?`<button class="bad" data-act="del">${askDel?'اضغط للتأكيد':'حذف العميل'}</button>`:''}</div>`;
 }
 function read(){
@@ -407,6 +502,8 @@ document.addEventListener('click',async e=>{
   if(d.inv){inv={id:d.inv,date:today()};edit=null;scrollTo(0,0)}
   else if(d.act==='back')inv=null;
   else if(d.by)by=d.by;
+  else if(d.anp)anP=d.anp;
+  else if(d.anm)anM=d.anm;
   else if(d.tab){inv=null;if(d.tab==='routes'||d.tab==='customers')day=today();tab=d.tab;edit=null}
   else if(d.route)route=d.route;
   else if(d.cust){openCust(d.cust);scrollTo(0,0)}
@@ -422,7 +519,7 @@ document.addEventListener('click',async e=>{
   else if(d.act==='collect'){
     const amt=num($('collect').value),old=cust[edit.id],t=edit.t;
     read();
-    if(shut(t,old.route)){$('msg').textContent='يومية اليوم مغلقة. أعد فتحها أولًا.';return}
+    if(shut(t,routeOn(old,t))){$('msg').textContent='يومية اليوم مغلقة. أعد فتحها أولًا.';return}
     if(amt<=0||amt>due(old)){$('msg').textContent='اكتب مبلغًا أكبر من صفر ولا يزيد عن الآجل';return}
     const y=(old.days&&old.days[t])||{v:0,cost:0,waste:0,paid:0,disc:0,buckets:0};
     const rec={...old,paid:num(old.paid)+amt,days:{...old.days,[t]:{...y,paid:num(y.paid)+amt}}};
@@ -430,10 +527,20 @@ document.addEventListener('click',async e=>{
     if(!await save('customers/'+edit.id,rec)){cust[edit.id]=old;b.disabled=false;return}
     edit.data.paid=num(edit.data.paid)+amt;
   }
+  else if(d.act==='move'){
+    read();const old=cust[edit.id],to=$('moveTo').value;
+    if(!to){$('msg').textContent='اختر الخط الجديد أولًا';return}
+    edit.to=to;
+    if(!edit.askMove){edit.askMove=true;return render()}
+    const rec=moved(old,to);cust[edit.id]=rec;b.disabled=true;
+    if(!await save('customers/'+edit.id,rec)){cust[edit.id]=old;b.disabled=false;return}
+    edit.data.route=to;edit.data.rh=rec.rh;edit.askMove=false;edit.to='';
+    $('msg').textContent='تم نقل العميل إلى '+cfg.routes.find(r=>r.id===to).name;
+  }
   else if(d.act==='delInv'){
     const {id,date:t}=inv,old=cust[id],y=old.days&&old.days[t];
     if(!y)return;
-    if(shut(t,old.route)){$('msg').textContent='يومية هذا اليوم مغلقة. أعد فتحها أولًا.';return}
+    if(shut(t,routeOn(old,t))){$('msg').textContent='يومية هذا اليوم مغلقة. أعد فتحها أولًا.';return}
     if(!inv.ask){inv.ask=true;return render()}
     edit={id,t,data:{...structuredClone(old),q:{},rets:[],paid:y.paid||'',disc:'',buckets:''}};
     const rec=build();edit=null;inv.ask=false;
@@ -458,7 +565,7 @@ document.addEventListener('click',async e=>{
     const c=read();if(!c.name){$('msg').textContent='اكتب اسم العميل أولًا';$('name').focus();return}
     const old=cust[edit.id],rec=build(),t=edit.t;
     const sig=x=>JSON.stringify([cfg.products.map((p,i)=>num(x&&x.log&&x.log[t]&&x.log[t][i])),DAY.map(k=>num(x&&x.days&&x.days[t]&&x.days[t][k])),retsOf(x,t)]);
-    if(shut(t,c.route)&&sig(old)!==sig(rec)){$('msg').textContent='يومية اليوم مغلقة. أعد فتحها أولًا.';return}cust[edit.id]=structuredClone(rec);b.disabled=true;
+    if(shut(t,routeOn(c,t))&&sig(old)!==sig(rec)){$('msg').textContent='يومية اليوم مغلقة. أعد فتحها أولًا.';return}cust[edit.id]=structuredClone(rec);b.disabled=true;
     const hasInv=Object.keys(rec.log[t]).length||rec.days[t].rets.length,url=hasInv?waUrl(rec,t):'';
     const wa=url?window.open('','_blank'):null;
     if(await save('customers/'+edit.id,rec)){if(hasInv){inv={id:edit.id,date:t};scrollTo(0,0)}edit=null;if(wa){wa.opener=null;wa.location.href=url}}else{wa&&wa.close();old?cust[edit.id]=old:delete cust[edit.id];b.disabled=false;return}
@@ -471,7 +578,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('input',e=>{if(edit&&e.target.matches('input')){read();const rec=build();$('tot').textContent=money(rec.days[edit.t].v);$('all').textContent=money(total(rec));$('rem').textContent=money(due(rec))}});
 document.addEventListener('change',async e=>{
   const t=e.target;
-  if(edit){if(t.dataset.ri!==undefined){const u=unit(cust[edit.id]||{},+t.value);t.closest('.ret').querySelector('[data-rp]').value=u.p;read();render()}return}
+  if(edit){if(t.id==='moveTo'){edit.to=t.value;edit.askMove=false;return render()}if(t.dataset.ri!==undefined){const u=unit(cust[edit.id]||{},+t.value);t.closest('.ret').querySelector('[data-rp]').value=u.p;read();render()}return}
   if(t.id==='cash'){
     const d=t.dataset.key,id=d+'_cash',before=closing[id],rec={cash:t.value.trim()===''?'':num(t.value)};
     closing[id]=rec;
@@ -487,6 +594,7 @@ document.addEventListener('change',async e=>{
     if(!await save('closing/'+id,closing[id])){before?closing[id]=before:delete closing[id];render()}
     return;
   }
+  if(t.id==='anr'){anR=t.value;return render()}
   if(t.id==='invd'){inv.date=t.value||today();inv.ask=false;return render()}
   if(t.id==='cmpa'||t.id==='cmpb'){per[by+t.id.slice(-1)]=t.value;return render()}
   if(t.id==='day'){day=t.value||today();return render()}
