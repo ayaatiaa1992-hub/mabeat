@@ -51,7 +51,18 @@ small{color:var(--mute);display:block}
 .ret select{grid-column:1/-1;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 [hidden]{display:none!important}
 .bill #out,.bill h1,.bill nav{display:none}
-.bill .sum div{gap:10px}
+.sum.paper{background:#fff;color:#1c2b26;border-color:#d5e3dd;border-radius:16px;padding:0 14px 14px;overflow:hidden}
+.paper div.bh,.paper div.bh:last-child{display:block;text-align:center;background:#0b5d43;color:#fff;font-size:30px;font-weight:800;margin:0 -14px 14px;padding:18px 10px 14px;border:0}
+.paper div.bh::after{content:"";display:block;width:56px;height:3px;background:#d9b45b;margin:6px auto 0}
+.paper p{margin:0}.paper small{color:#66796f}
+.paper table{width:100%;border-collapse:collapse;margin-top:12px;text-align:center}
+.paper th{background:#e7f1ec;color:#0b5d43;padding:8px}
+.paper td{padding:9px 8px;border-bottom:1px solid #e3ece8}
+.paper tr:nth-child(odd) td{background:#f8fbf9}
+.paper th:first-child,.paper td:first-child{text-align:start}
+.paper div.bl,.paper div.bl:last-child{display:flex;justify-content:space-between;font:inherit;color:inherit;border:0;margin:6px 0 0;padding:0 8px}
+.paper div.bl.due{color:#a8322a;font-weight:800}
+.paper div.bt,.paper div.bt:last-child{display:flex;justify-content:space-between;align-items:center;background:#0b5d43;color:#fff;border:0;border-radius:10px;padding:10px 14px;margin:8px 0;font-size:20px;font-weight:800}
 </style>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0d6b63">
@@ -240,7 +251,7 @@ function cashBox(d){
     (x.who||[]).map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]).forEach(([,v,p])=>{credit+=Math.max(0,v-p);old+=Math.max(0,p-Math.max(0,v))});
   });
   const e=exSum(d,cfg.routes),need=paid-spent(e)-e.supply,val=cashIn[d]??(closing[k]?closing[k].cash:saved)??'';
-  return`<div class="sum"><b>الكاش اللي معاك (كل الخطوط) ${d}</b>${line('إجمالي المتبقي من حركة الفلوس',money(paid-spent(e)))}${line('يطرح: توريد كاش',money(e.supply))}${line('الكاش المتبقي',money(need))}<label>الكاش اللي معاك<input id="cash" data-key="${d}" data-need="${need}" inputmode="decimal" value="${esc(val)}"></label><div><span>العجز / الزيادة</span><span id="gap">${val===''?'—':gap(num(val)-need)}</span></div></div>`;
+  return`<div class="sum"><b>الكاش اللي معاك (كل الخطوط) ${d}</b>${line('يطرح: توريد كاش',money(e.supply))}${line('الكاش المتبقي',money(need))}<label>الكاش اللي معاك<input id="cash" data-key="${d}" data-need="${need}" inputmode="decimal" value="${esc(val)}"></label><div><span>العجز / الزيادة</span><span id="gap">${val===''?'—':gap(num(val)-need)}</span></div></div>`;
 }
 document.addEventListener('input',e=>{const t=e.target;if(t.id!=='cash')return;cashIn[t.dataset.key]=t.value;$('gap').innerHTML=t.value===''?'—':gap(num(t.value)-num(t.dataset.need))});
 function dailyView(){
@@ -256,7 +267,7 @@ function dailyView(){
   <div class="sum"><b>الأصناف المرتجعة</b>${Object.entries(x.rets||{}).map(([i,z])=>line(esc(cfg.products[i].n),money(z.n)+' · '+money(z.v))).join('')||'<p>لا توجد مرتجعات</p>'}</div>
   <div class="sum"><b>العملاء</b>${x.who.map(w=>Array.isArray(w)?w:[w.n,w.v,w.p]).map(([n,v,p])=>`<div class="${v>p?'neg':''}"><span>${esc(n)}</span><span>${money(v)} · مدفوع ${money(p)}</span></div>`).join('')||'<p>لا يوجد</p>'}</div>
   ${expBox(key)}
-  ${closeBtn(key,'يومية الخط')}<p><button data-tab="stock">جرد المخزن لهذا اليوم</button></p>`;
+  ${closeBtn(key,'يومية الخط')}`;
 }
 let by='month',per={};
 const shift=()=>{const d=new Date();if(by==='day')d.setDate(d.getDate()-1);else{d.setDate(1);d.setMonth(d.getMonth()-1)}const s=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return by==='day'?s:s.slice(0,7)};
@@ -377,16 +388,23 @@ function waUrl(c,d){
   const msg=['*الريان فودز*',`فاتورة: ${c.name}`,`التاريخ: ${d}`,'',...items,...back,'',
     num(y.buckets)?`جرادل فارغة: ${money(num(y.buckets))}`:'',
     num(y.disc)?`خصم عملاء: ${money(num(y.disc))}`:'',
-    `إجمالي الفاتورة: ${money(num(y.v))}`,`كاش: ${money(num(y.paid))}`,`متبقي الفاتورة: ${money(num(y.v)-num(y.paid))}`,
-    `آجل: ${money(due(c))}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n');
+    `إجمالي الفاتورة: ${money(num(y.v))}`,due(c)>0?`المدفوع: ${money(num(y.paid))}`:'',    due(c)>0?`آجل: ${money(due(c))}`:''].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n');
   return`https://wa.me/${p}?text=${encodeURIComponent(msg)}`;
 }
+let bill=null;
 function invoiceView(){
   const c=cust[inv.id],d=inv.date,y=(c.days&&c.days[d])||null,q=(c.log&&c.log[d])||{};
-  const rows=Object.entries(q).filter(([,n])=>n).map(([i,n])=>{const p=y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p;return`<div><span>${esc(cfg.products[i].n)} (${money(n)} × ${money(p)})</span><span>${money(n*p)}</span></div>`}).join('');
-  const back=retsOf(c,d),backRows=back.map(l=>line(`مرتجع: ${esc(cfg.products[l.i].n)} (${money(num(l.n))} × ${money(num(l.p))})`,money(-num(l.n)*num(l.p)))).join('');
-  $('view').innerHTML=`<div class="sum"><b style="display:block;text-align:center;font-size:24px;font-weight:800;color:var(--brand);border-bottom:2px solid var(--brand);margin-bottom:8px">الريان فودز</b><small>التاريخ: ${d}</small><b>فاتورة ${esc(c.name)}</b><small>${esc([c.shop,c.area,c.phone].filter(Boolean).join(' · '))}</small>
-  ${y||rows?rows+backRows+line('جرادل فارغة',money(num(y&&y.buckets)))+(num(y&&y.disc)?line('الإجمالي قبل الخصم',money(num(y.v)+num(y.disc)))+line('خصم عملاء',money(num(y.disc))):'')+`<div style="font-weight:800;font-size:18px;color:var(--brand)"><span>إجمالي الفاتورة</span><span>${money(num(y&&y.v))}</span></div>`+line('كاش',money(num(y&&y.paid)))+line('متبقي الفاتورة',money(num(y&&y.v)-num(y&&y.paid)))+(num(c.opening)?line('أجل قديم مسجل',money(num(c.opening))):'')+line('آجل',money(due(c))):'<p>لا توجد مسحوبات في هذا اليوم.</p>'}</div><div class="chips">${y&&(rows||back.length)?(waUrl(c,d)?`<button type="button" data-img="1" data-wa="${esc(waUrl(c,d))}" style="display:inline-block;background:#0b6b3a;color:#fff;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none;border:0">إرسال على واتساب</button>`:'<small>أضف رقم هاتف صحيح للعميل لإرسال الفاتورة على واتساب</small>'):''}<button data-act="back">رجوع</button>${y&&(rows||back.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
+  const items=Object.entries(q).filter(([,n])=>n).map(([i,n])=>[cfg.products[i].n,money(n),money(y&&y.pr&&y.pr[i]!==undefined?y.pr[i]:unit(c,i).p)]);
+  const back=retsOf(c,d);back.forEach(l=>items.push(['مرتجع: '+cfg.products[l.i].n,money(num(l.n)),money(num(l.p))]));
+  const extra=[];
+  if(num(y&&y.disc))extra.push(['خصم عملاء',money(num(y.disc))]);
+  if(num(y&&y.buckets))extra.push(['جرادل فارغة',money(num(y.buckets))]);
+  const after=due(c)>0?[['المدفوع',money(num(y&&y.paid))],['آجل',money(due(c))]]:[];
+  bill={date:d,name:c.name,sub:[c.shop,c.area,c.phone].filter(Boolean).join(' - '),items,extra,total:money(num(y&&y.v)),after};
+  const pair=a=>a.map(([k,v])=>`<div class="bl${k==='آجل'?' due':''}"><span>${k}</span><span>${v}</span></div>`).join('');
+  const body=y||items.length?`<table><tr><th>اسم الصنف</th><th>الكمية</th><th>السعر</th></tr>${items.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>${pair(extra)}<div class="bt"><span>إجمالي الفاتورة</span><span>${bill.total}</span></div>${pair(after)}`:'<p>لا توجد مسحوبات في هذا اليوم.</p>';
+  const url=waUrl(c,d);
+  $('view').innerHTML=`<div class="sum paper"><div class="bh">الريان فودز</div><p><b>${esc(bill.name)}</b></p><small>${esc(bill.sub)}</small><small>${d}</small>${body}</div><div class="chips">${y&&(items.length)?(url?`<button type="button" class="go" data-img="1" data-wa="${esc(url)}">إرسال على واتساب</button>`:'<small>أضف رقم هاتف صحيح للعميل لإرسال الفاتورة على واتساب</small>'):''}<button data-act="back">رجوع</button>${y&&(items.length||num(y.v))?`<button class="bad" data-act="delInv">${inv.ask?'اضغط للتأكيد':'حذف الفاتورة'}</button>`:''}</div><label>عرض فاتورة يوم آخر<input id="invd" type="date" value="${d}"></label>`;
 }
 let query='';
 const norm=s=>String(s??'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
@@ -653,29 +671,29 @@ $('out').onclick=()=>auth.signOut();
 <script>
 document.addEventListener('click',function(ev){
   var btn=ev.target.closest('[data-img]'); if(!btn) return;
-  var box=btn.closest('.chips').previousElementSibling;
-  var W=720,P=32,cv=document.createElement('canvas'),x=cv.getContext('2d'),rows=[];
-  Array.prototype.forEach.call(box.children,function(el){
-    var green='#0f6b57',t=el.tagName,last=el===box.lastElementChild;
-    var big=last||(el.getAttribute('style')||'').indexOf('--brand')>-1;
-    if(t==='DIV'&&el.children.length===2) rows.push({a:el.children[0].textContent,b:el.children[1].textContent,s:big?36:28,w:big?800:400,c:big?green:'#1f2a28',line:last});
-    else rows.push({a:el.textContent,s:t==='B'?(el===box.firstElementChild?48:34):24,w:t==='SMALL'?400:800,c:el===box.firstElementChild?green:(t==='SMALL'?'#666':'#1f2a28'),mid:el===box.firstElementChild});
+  var W=720,P=32,H=60,G='#0b5d43',M='#66796f',INK='#1c2b26',cv=document.createElement('canvas'),x=cv.getContext('2d');
+  cv.width=W;cv.height=150+150+(bill.items.length+1)*H+(bill.extra.length+bill.after.length)*46+140;
+  x.fillStyle='#fff';x.fillRect(0,0,W,cv.height);x.direction='rtl';x.textBaseline='middle';
+  function text(t,px,py,size,color,align,max,bold){x.font=(bold?'800 ':'400 ')+size+'px Tahoma, Arial, sans-serif';x.fillStyle=color;x.textAlign=align;x.fillText(t,px,py,max);}
+  function box(px,py,w,h,color){x.fillStyle=color;x.fillRect(px,py,w,h);}
+  box(0,0,W,150,G);text('الريان فودز',W/2,66,56,'#fff','center',W-P*2,true);box(W/2-56,118,112,5,'#d9b45b');
+  text(bill.name,W-P,192,34,INK,'right',W-P*2,true);
+  text(bill.sub,W-P,232,24,M,'right',W-P*2);
+  text(bill.date,W-P,266,24,M,'right',300);
+  var y=300;
+  [['اسم الصنف','الكمية','السعر']].concat(bill.items).forEach(function(r,i){
+    if(!i)box(P,y,W-P*2,H,'#e7f1ec');else{if(!(i%2))box(P,y,W-P*2,H,'#f8fbf9');box(P,y+H-2,W-P*2,2,'#e3ece8');}
+    var right=W-P;
+    [356,140,160].forEach(function(w,k){
+      text(r[k],k?right-w/2:right-14,y+H/2,26,i?INK:G,k?'center':'right',w-18,!i);right-=w;
+    });
+    y+=H;
   });
-  function font(r,s){x.font=r.w+' '+s+'px Tahoma, Arial, sans-serif';}
-  cv.width=W;
-  cv.height=P*2+rows.reduce(function(h,r){return h+r.s*1.7+(r.line?20:0);},0);
-  x.fillStyle='#fff';x.fillRect(0,0,W,cv.height);
-  x.direction='rtl';x.textBaseline='middle';
-  var y=P;
-  rows.forEach(function(r){
-    if(r.line){x.fillStyle='#ddd';x.fillRect(P,y+8,W-P*2,2);y+=20;}
-    var m=y+r.s*0.85,s=r.s,bw=0;
-    font(r,s);
-    if(r.b!==undefined){x.textAlign='left';x.fillStyle=r.c;x.fillText(r.b,P,m);bw=x.measureText(r.b).width+20;}
-    while(s>16&&x.measureText(r.a).width>W-P*2-bw){s--;font(r,s);}
-    x.textAlign=r.mid?'center':'right';x.fillStyle=r.c;x.fillText(r.a,r.mid?W/2:W-P,m);
-    y+=r.s*1.7;
-  });
+  function pair(r){var due=r[0]==='آجل',c=due?'#a8322a':INK;text(r[0],W-P-14,y+26,28,c,'right',400,due);text(r[1],P+14,y+26,28,c,'left',250,due);y+=46;}
+  bill.extra.forEach(pair);
+  y+=12;box(P,y,W-P*2,82,G);
+  text('إجمالي الفاتورة',W-P-18,y+42,32,'#fff','right',400,true);text(bill.total,P+18,y+42,44,'#fff','left',250,true);y+=94;
+  bill.after.forEach(pair);
   var bin=atob(cv.toDataURL('image/png').split(',')[1]),arr=new Uint8Array(bin.length);
   for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
   var file=new File([arr],'invoice.png',{type:'image/png'});
